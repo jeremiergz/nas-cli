@@ -88,11 +88,21 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-26.04
     needs: [release]
+    permissions: {}
     steps:
+      - name: Create Homebrew repository token
+        id: homebrew-app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
+          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
+          owner: jeremiergz
+          repositories: homebrew-nas-cli
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: jeremiergz/homebrew-nas-cli
-          token: ${{ secrets.PA_TOKEN }}
+          token: ${{ steps.homebrew-app-token.outputs.token }}
       - name: Download AMD64 build files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
