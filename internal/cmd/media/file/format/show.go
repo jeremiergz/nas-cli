@@ -74,23 +74,13 @@ func processShows(_ context.Context, w io.Writer, wd string, shows []*media.Show
 	for _, show := range shows {
 		fmt.Fprintln(w)
 
-		confirmed, err := p.Confirm(fmt.Sprintf("Process %s", show.Name()), true)
+		showName, err := p.Input("Name", show.Name())
 		if err != nil {
 			return nil
 		}
-		if !confirmed {
-			continue
-		}
+		show.SetName(showName)
 
 		for _, season := range show.Seasons() {
-			confirmed, err := p.Confirm(season.Name(), true)
-			if err != nil {
-				return nil
-			}
-			if !confirmed {
-				continue
-			}
-
 			for _, episode := range season.Episodes() {
 				currentPath := filepath.Join(wd, episode.Basename())
 				newPath := filepath.Join(wd, episode.FullName())

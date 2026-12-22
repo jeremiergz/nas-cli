@@ -25,6 +25,7 @@ type mockPrompter struct {
 	inputResults   []mockInputResult
 	confirmIndex   int
 	inputIndex     int
+	inputDefaults  []string
 }
 
 type mockConfirmResult struct {
@@ -47,6 +48,7 @@ func (m *mockPrompter) Confirm(_ string, _ bool) (bool, error) {
 }
 
 func (m *mockPrompter) Input(_, defaultValue string) (string, error) {
+	m.inputDefaults = append(m.inputDefaults, defaultValue)
 	if m.inputIndex >= len(m.inputResults) {
 		return defaultValue, nil
 	}
@@ -324,7 +326,7 @@ func Test_Movie_Rename_Error(t *testing.T) {
 	assert.Contains(t, output.String(), "Nothing to process")
 }
 
-func Test_Movie_ProcessMovies_With_Confirm_Accept(t *testing.T) {
+func Test_Movie_ProcessMovies_With_Name_And_Year_Inputs(t *testing.T) {
 	tempDir := t.TempDir()
 	prepareMovies(t, tempDir, []string{"Random.Movie.Name.1992.mkv"})
 
@@ -333,7 +335,7 @@ func Test_Movie_ProcessMovies_With_Confirm_Accept(t *testing.T) {
 	require.Len(t, movies, 1)
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: true}},
+		confirmResults: []mockConfirmResult{{confirmed: false}},
 		inputResults: []mockInputResult{
 			{value: "Random Movie Name"},
 			{value: "1992"},
@@ -345,51 +347,9 @@ func Test_Movie_ProcessMovies_With_Confirm_Accept(t *testing.T) {
 
 	err = processMovies(context.Background(), output, tempDir, movies, os.Getuid(), os.Getgid(), p)
 	assert.NoError(t, err)
+	assert.Equal(t, 0, p.confirmIndex)
+	assert.Equal(t, []string{"Random Movie Name", "1992"}, p.inputDefaults)
 	assert.FileExists(t, filepath.Join(tempDir, "Random Movie Name (1992).mkv"))
-}
-
-func Test_Movie_ProcessMovies_With_Confirm_Decline(t *testing.T) {
-	tempDir := t.TempDir()
-	prepareMovies(t, tempDir, []string{"Random.Movie.Name.1992.mkv"})
-
-	movies, err := media.ParseMovies(tempDir, []string{"mkv"}, false)
-	require.NoError(t, err)
-
-	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: false}},
-	}
-
-	output := new(bytes.Buffer)
-	pterm.SetDefaultOutput(output)
-
-	err = processMovies(context.Background(), output, tempDir, movies, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
-
-	// File should NOT be renamed since user declined.
-	assert.FileExists(t, filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
-	_, err = os.Stat(filepath.Join(tempDir, "Random Movie Name (1992).mkv"))
-	assert.True(t, os.IsNotExist(err))
-}
-
-func Test_Movie_ProcessMovies_With_Confirm_Interrupt(t *testing.T) {
-	tempDir := t.TempDir()
-	prepareMovies(t, tempDir, []string{"Random.Movie.Name.1992.mkv"})
-
-	movies, err := media.ParseMovies(tempDir, []string{"mkv"}, false)
-	require.NoError(t, err)
-
-	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: false, err: fmt.Errorf("interrupted")}},
-	}
-
-	output := new(bytes.Buffer)
-	pterm.SetDefaultOutput(output)
-
-	err = processMovies(context.Background(), output, tempDir, movies, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
-
-	// File should NOT be renamed since user interrupted.
-	assert.FileExists(t, filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
 }
 
 func Test_Movie_ProcessMovies_With_Name_Override(t *testing.T) {
@@ -400,7 +360,6 @@ func Test_Movie_ProcessMovies_With_Name_Override(t *testing.T) {
 	require.NoError(t, err)
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: true}},
 		inputResults: []mockInputResult{
 			{value: "Custom Title"},
 			{value: "2000"},
@@ -423,7 +382,6 @@ func Test_Movie_ProcessMovies_With_Name_Input_Interrupt(t *testing.T) {
 	require.NoError(t, err)
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: true}},
 		inputResults: []mockInputResult{
 			{value: "", err: fmt.Errorf("interrupted")},
 		},
@@ -447,7 +405,6 @@ func Test_Movie_ProcessMovies_With_Year_Input_Interrupt(t *testing.T) {
 	require.NoError(t, err)
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: true}},
 		inputResults: []mockInputResult{
 			{value: "Random Movie Name"},
 			{value: "", err: fmt.Errorf("interrupted")},
@@ -472,7 +429,6 @@ func Test_Movie_ProcessMovies_With_Invalid_Year(t *testing.T) {
 	require.NoError(t, err)
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: true}},
 		inputResults: []mockInputResult{
 			{value: "Random Movie Name"},
 			{value: "not-a-number"},
@@ -500,7 +456,6 @@ func Test_Movie_ProcessMovies_Rename_Error(t *testing.T) {
 	os.Remove(filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{{confirmed: true}},
 		inputResults: []mockInputResult{
 			{value: "Random Movie Name"},
 			{value: "1992"},

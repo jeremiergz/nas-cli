@@ -340,86 +340,7 @@ func prepareShows(t *testing.T, dir string, files []string) {
 	}
 }
 
-func Test_Show_ProcessShows_With_Confirm_Accept(t *testing.T) {
-	tempDir := t.TempDir()
-	prepareShows(t, tempDir, []string{
-		"test.s01e01.mkv",
-		"test.s01e02.mkv",
-	})
-
-	shows, err := media.ParseShows(tempDir, []string{"mkv"}, false)
-	require.NoError(t, err)
-	require.Len(t, shows, 1)
-
-	// Confirm show, confirm season.
-	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{
-			{confirmed: true},
-			{confirmed: true},
-		},
-	}
-
-	output := new(bytes.Buffer)
-	pterm.SetDefaultOutput(output)
-
-	err = processShows(context.Background(), output, tempDir, shows, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
-	assert.FileExists(t, filepath.Join(tempDir, "Test - S01E01.mkv"))
-	assert.FileExists(t, filepath.Join(tempDir, "Test - S01E02.mkv"))
-}
-
-func Test_Show_ProcessShows_With_Show_Decline(t *testing.T) {
-	tempDir := t.TempDir()
-	prepareShows(t, tempDir, []string{
-		"test.s01e01.mkv",
-	})
-
-	shows, err := media.ParseShows(tempDir, []string{"mkv"}, false)
-	require.NoError(t, err)
-
-	// Decline the show.
-	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{
-			{confirmed: false},
-		},
-	}
-
-	output := new(bytes.Buffer)
-	pterm.SetDefaultOutput(output)
-
-	err = processShows(context.Background(), output, tempDir, shows, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
-
-	// File should NOT be renamed.
-	assert.FileExists(t, filepath.Join(tempDir, "test.s01e01.mkv"))
-}
-
-func Test_Show_ProcessShows_With_Show_Interrupt(t *testing.T) {
-	tempDir := t.TempDir()
-	prepareShows(t, tempDir, []string{
-		"test.s01e01.mkv",
-	})
-
-	shows, err := media.ParseShows(tempDir, []string{"mkv"}, false)
-	require.NoError(t, err)
-
-	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{
-			{confirmed: false, err: fmt.Errorf("interrupted")},
-		},
-	}
-
-	output := new(bytes.Buffer)
-	pterm.SetDefaultOutput(output)
-
-	err = processShows(context.Background(), output, tempDir, shows, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
-
-	// File should NOT be renamed.
-	assert.FileExists(t, filepath.Join(tempDir, "test.s01e01.mkv"))
-}
-
-func Test_Show_ProcessShows_With_Season_Decline(t *testing.T) {
+func Test_Show_ProcessShows_With_Name_Input(t *testing.T) {
 	tempDir := t.TempDir()
 	prepareShows(t, tempDir, []string{
 		"test.s01e01.mkv",
@@ -428,14 +349,10 @@ func Test_Show_ProcessShows_With_Season_Decline(t *testing.T) {
 
 	shows, err := media.ParseShows(tempDir, []string{"mkv"}, false)
 	require.NoError(t, err)
+	require.Len(t, shows, 1)
 
-	// Confirm show, decline season 1, confirm season 2.
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{
-			{confirmed: true},
-			{confirmed: false},
-			{confirmed: true},
-		},
+		inputResults: []mockInputResult{{value: "Renamed Show"}},
 	}
 
 	output := new(bytes.Buffer)
@@ -443,14 +360,13 @@ func Test_Show_ProcessShows_With_Season_Decline(t *testing.T) {
 
 	err = processShows(context.Background(), output, tempDir, shows, os.Getuid(), os.Getgid(), p)
 	assert.NoError(t, err)
-
-	// Season 1 should NOT be renamed.
-	assert.FileExists(t, filepath.Join(tempDir, "test.s01e01.mkv"))
-	// Season 2 should be renamed.
-	assert.FileExists(t, filepath.Join(tempDir, "Test - S02E01.mkv"))
+	assert.Equal(t, 0, p.confirmIndex)
+	assert.Equal(t, []string{"Test"}, p.inputDefaults)
+	assert.FileExists(t, filepath.Join(tempDir, "Renamed Show - S01E01.mkv"))
+	assert.FileExists(t, filepath.Join(tempDir, "Renamed Show - S02E01.mkv"))
 }
 
-func Test_Show_ProcessShows_With_Season_Interrupt(t *testing.T) {
+func Test_Show_ProcessShows_With_Name_Input_Interrupt(t *testing.T) {
 	tempDir := t.TempDir()
 	prepareShows(t, tempDir, []string{
 		"test.s01e01.mkv",
@@ -459,12 +375,8 @@ func Test_Show_ProcessShows_With_Season_Interrupt(t *testing.T) {
 	shows, err := media.ParseShows(tempDir, []string{"mkv"}, false)
 	require.NoError(t, err)
 
-	// Confirm show, interrupt at season.
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{
-			{confirmed: true},
-			{confirmed: false, err: fmt.Errorf("interrupted")},
-		},
+		inputResults: []mockInputResult{{err: fmt.Errorf("interrupted")}},
 	}
 
 	output := new(bytes.Buffer)
@@ -472,8 +384,6 @@ func Test_Show_ProcessShows_With_Season_Interrupt(t *testing.T) {
 
 	err = processShows(context.Background(), output, tempDir, shows, os.Getuid(), os.Getgid(), p)
 	assert.NoError(t, err)
-
-	// File should NOT be renamed.
 	assert.FileExists(t, filepath.Join(tempDir, "test.s01e01.mkv"))
 }
 
@@ -490,10 +400,7 @@ func Test_Show_ProcessShows_Rename_Error(t *testing.T) {
 	os.Remove(filepath.Join(tempDir, "test.s01e01.mkv"))
 
 	p := &mockPrompter{
-		confirmResults: []mockConfirmResult{
-			{confirmed: true},
-			{confirmed: true},
-		},
+		inputResults: []mockInputResult{{value: "Test"}},
 	}
 
 	output := new(bytes.Buffer)

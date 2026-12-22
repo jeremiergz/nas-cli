@@ -64,22 +64,11 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 	for _, m := range movies {
 		fmt.Fprintln(w)
 
-		// Ask if current movie must be processed.
-		confirmed, err := p.Confirm(fmt.Sprintf("Rename %s", m.Basename()), true)
-		if err != nil {
-			return nil
-		}
-		if !confirmed {
-			continue
-		}
-
-		// Allow modification of parsed movie title.
 		titleInput, err := p.Input("Name", m.Name())
 		if err != nil {
 			return nil
 		}
 
-		// Allow modification of parsed movie year.
 		yearInput, err := p.Input("Year", strconv.Itoa(m.Year()))
 		if err != nil {
 			return nil
