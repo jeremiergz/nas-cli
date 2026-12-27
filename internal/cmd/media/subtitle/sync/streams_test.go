@@ -25,13 +25,14 @@ func TestSelectReferenceStream(t *testing.T) {
 		wantErr  bool
 	}{
 		{name: "default audio stream", kind: "audio", want: referenceStream{index: 2, language: "fre"}},
-		{name: "specified stream language", kind: "audio", language: "eng", want: referenceStream{index: 1, language: "eng"}},
+		{name: "ISO-3 preference matches IETF stream tag", kind: "audio", language: "eng", want: referenceStream{index: 1, language: "en"}},
 		{name: "French alias", kind: "audio", language: "fre", want: referenceStream{index: 2, language: "fre"}},
 		{name: "French IETF alias", kind: "audio", language: "fr", want: referenceStream{index: 2, language: "fre"}},
 		{name: "subtitle stream", kind: "subtitle", want: referenceStream{index: 3, language: "fre"}},
 		{name: "missing language", kind: "audio", language: "deu", wantErr: true},
 		{name: "missing type", kind: "video", wantErr: true},
 	}
+	streams[1].Tags = map[string]string{"language_ietf": "en-US"}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

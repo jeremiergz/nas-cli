@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jeremiergz/nas-cli/internal/media"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 func TestLanguageForSubtitle(t *testing.T) {
@@ -71,7 +72,11 @@ func TestMatchingSubtitles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := matchingSubtitles(videos, "srt")
+	subtitleFiles := fsutil.List(dir, []string{"srt"}, nil, false)
+	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
+	if len(ambiguous) != 0 {
+		t.Fatalf("matchingSubtitles() ambiguous = %v, want none", ambiguous)
+	}
 
 	want := []syncJob{
 		{video: "Movie A.mkv", subtitle: "Movie A.eng.srt"},
@@ -86,5 +91,71 @@ func TestMatchingSubtitles(t *testing.T) {
 		if jobs[i] != want[i] {
 			t.Errorf("matchingSubtitles()[%d] = %+v, want %+v", i, jobs[i], want[i])
 		}
+	}
+}
+
+func TestMatchingSubtitlesByEpisodeNumber(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{
+		"Everwood.S02E05.1080p.mkv",
+		"Everwood.S02E06.1080p.mkv",
+		"Downloaded Subtitle.S02E05.eng.srt",
+		"Other.Name.2x06.eng.srt",
+		"Other.Name.S03E05.eng.srt",
+	}
+	for _, file := range files {
+		if err := os.WriteFile(filepath.Join(dir, file), nil, 0600); err != nil {
+			t.Fatalf("create %s: %v", file, err)
+		}
+	}
+
+	videos, err := media.Files(dir, []string{"mkv"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subtitleFiles := fsutil.List(dir, []string{"srt"}, nil, false)
+	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
+	if len(ambiguous) != 0 {
+		t.Fatalf("matchingSubtitles() ambiguous = %v, want none", ambiguous)
+	}
+
+	want := []syncJob{
+		{video: "Everwood.S02E05.1080p.mkv", subtitle: "Downloaded Subtitle.S02E05.eng.srt"},
+		{video: "Everwood.S02E06.1080p.mkv", subtitle: "Other.Name.2x06.eng.srt"},
+	}
+	if len(jobs) != len(want) {
+		t.Fatalf("matchingSubtitles() returned %d jobs, want %d: %+v", len(jobs), len(want), jobs)
+	}
+	for i := range want {
+		if jobs[i] != want[i] {
+			t.Errorf("matchingSubtitles()[%d] = %+v, want %+v", i, jobs[i], want[i])
+		}
+	}
+}
+
+func TestMatchingSubtitlesSkipsAmbiguousEpisodeNumbers(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{
+		"Show A S01E01.mkv",
+		"Show B S01E01.mkv",
+		"Downloaded Subtitle S01E01.eng.srt",
+	}
+	for _, file := range files {
+		if err := os.WriteFile(filepath.Join(dir, file), nil, 0600); err != nil {
+			t.Fatalf("create %s: %v", file, err)
+		}
+	}
+
+	videos, err := media.Files(dir, []string{"mkv"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	subtitleFiles := fsutil.List(dir, []string{"srt"}, nil, false)
+	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
+	if len(jobs) != 0 {
+		t.Errorf("matchingSubtitles() = %+v, want no ambiguous matches", jobs)
+	}
+	if len(ambiguous) != 1 || ambiguous[0] != "Downloaded Subtitle S01E01.eng.srt" {
+		t.Errorf("matchingSubtitles() ambiguous = %v, want downloaded subtitle", ambiguous)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"strings"
 
+	"golang.org/x/text/language"
+
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -70,7 +72,7 @@ func selectReferenceStream(streams []probedStream, streamType, language string) 
 		normalizedLanguage := normalizeSubsyncLanguage(language)
 		for _, candidate := range candidates {
 			candidateLanguage := normalizeSubsyncLanguage(streamLanguage(candidate))
-			if candidateLanguage == normalizedLanguage {
+			if languagesMatch(candidateLanguage, normalizedLanguage) {
 				return referenceStream{index: candidate.Index, language: candidateLanguage}, nil
 			}
 		}
@@ -90,6 +92,26 @@ func selectReferenceStream(streams []probedStream, streamType, language string) 
 		index:    candidates[0].Index,
 		language: normalizeSubsyncLanguage(streamLanguage(candidates[0])),
 	}, nil
+}
+
+func languagesMatch(a, b string) bool {
+	a = comparableLanguage(a)
+	b = comparableLanguage(b)
+	return a != "" && a == b
+}
+
+func comparableLanguage(languageCode string) string {
+	normalized := normalizeSubsyncLanguage(languageCode)
+	tag, err := language.Parse(normalized)
+	if err != nil {
+		return normalized
+	}
+
+	base, _ := tag.Base()
+	if iso3 := base.ISO3(); iso3 != "und" {
+		return iso3
+	}
+	return normalized
 }
 
 func streamLanguage(stream probedStream) string {
