@@ -9,7 +9,6 @@ import (
 
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
-	"github.com/thediveo/enumflag/v2"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
@@ -21,21 +20,6 @@ var (
 	movieDesc  = "Upload movies"
 	flagSortBy SortBy
 )
-
-// Defines the sortBy enumeration type.
-type SortBy enumflag.Flag
-
-// Enumeration values for the SortBy type.
-const (
-	SortByYear SortBy = iota
-	SortByName
-)
-
-// Maps enumeration values to their textual representations.
-var SortByIDs = map[SortBy][]string{
-	SortByYear: {"year", "y"},
-	SortByName: {"name", "n"},
-}
 
 func newMovieCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -63,15 +47,45 @@ func newMovieCmd() *cobra.Command {
 
 	cmd.MarkFlagDirname("assets")
 	cmd.MarkFlagFilename("assets")
-	cmd.Flags().VarP(
-		enumflag.New(&flagSortBy, "", SortByIDs, enumflag.EnumCaseInsensitive),
-		"sort-by",
-		"s",
-		"sort results by: year|name",
-	)
+	// Must be set before VarP, which records the current value as the default.
+	flagSortBy = SortByYear
+	cmd.Flags().VarP(&flagSortBy, "sort-by", "s", "sort results by: year|name")
 	cmd.RegisterFlagCompletionFunc("sort-by", sortByCompletion)
 
 	return cmd
+}
+
+// SortBy is the value of the --sort-by flag.
+type SortBy string
+
+// Enumeration values for the SortBy type.
+const (
+	SortByYear SortBy = "year"
+	SortByName SortBy = "name"
+)
+
+// String implements [pflag.Value].
+func (s *SortBy) String() string {
+	return string(*s)
+}
+
+// Set implements [pflag.Value]. It accepts values and their shorthands, ignoring case.
+func (s *SortBy) Set(value string) error {
+	switch strings.ToLower(value) {
+	case "year", "y":
+		*s = SortByYear
+	case "name", "n":
+		*s = SortByName
+	default:
+		return fmt.Errorf("must be one of: %s, %s", SortByYear, SortByName)
+	}
+
+	return nil
+}
+
+// Type implements [pflag.Value]. It is empty so that no type name is shown in the help output.
+func (s *SortBy) Type() string {
+	return ""
 }
 
 func processMovies(ctx context.Context, out io.Writer) error {
@@ -117,5 +131,5 @@ func sortByCompletion(cmd *cobra.Command, args []string, toComplete string) ([]s
 	return []string{
 		"year\tsort by year",
 		"name\tsort by name",
-	}, cobra.ShellCompDirectiveDefault
+	}, cobra.ShellCompDirectiveNoFileComp
 }
