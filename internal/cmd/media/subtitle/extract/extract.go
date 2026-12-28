@@ -182,7 +182,6 @@ func process(ctx context.Context, w io.Writer, entries []mkvEntry) error {
 	padder := str.NewPadder(lo.Map(entries, func(e mkvEntry, _ int) string { return e.file }))
 
 	for _, entry := range entries {
-		entry := entry
 		eg.Go(func() error {
 			paddingLength := padder.PaddingLength(entry.file, 1)
 			tracker := &progress.Tracker{

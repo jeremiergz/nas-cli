@@ -167,7 +167,6 @@ func process(ctx context.Context, w io.Writer, files []*media.File) error {
 	padder := str.NewPadder(lo.Map(files, func(file *media.File, _ int) string { return file.Basename() }))
 
 	for _, file := range files {
-		file := file
 		eg.Go(func() error {
 			paddingLength := padder.PaddingLength(file.Basename(), 1)
 			tracker := &progress.Tracker{

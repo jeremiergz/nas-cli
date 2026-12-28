@@ -144,7 +144,6 @@ func process(ctx context.Context, w io.Writer, subtitleFiles []string, keepOrigi
 	padder := str.NewPadder(subtitleFiles)
 
 	for _, subtitleFile := range subtitleFiles {
-		subtitleFile := subtitleFile
 		eg.Go(func() error {
 			subtitleFilePath := filepath.Join(config.WD, subtitleFile)
 			paddingLength := padder.PaddingLength(subtitleFile, 1)

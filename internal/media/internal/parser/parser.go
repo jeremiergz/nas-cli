@@ -110,7 +110,7 @@ func Parse(filename string) (*DownloadedFile, error) {
 		setField(file, pattern.name, matches[matchIdx][2])
 	}
 
-	raw := strings.Split(filename[startIndex:endIndex], "(")[0]
+	raw, _, _ := strings.Cut(filename[startIndex:endIndex], "(")
 	cleanName = raw
 	if strings.HasPrefix(cleanName, "- ") {
 		cleanName = raw[2:]

@@ -372,7 +372,6 @@ func process(ctx context.Context, out io.Writer, jobs []syncJob) error {
 	padder := str.NewPadder(videoFiles)
 
 	for index, job := range jobs {
-		index, job := index, job
 		eg.Go(func() error {
 			subLang := languageForSubtitle(job.subtitle, subtitleLang)
 			paddingLength := padder.PaddingLength(job.video, 12)

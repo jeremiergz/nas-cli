@@ -190,7 +190,6 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 	padder := str.NewPadder(allFileNames)
 
 	for _, file := range files {
-		file := file
 		eg.Go(func() error {
 			// Clean each subtitle sequentially, then merge.
 			if cleanFirst {

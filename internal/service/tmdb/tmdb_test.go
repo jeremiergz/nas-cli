@@ -76,12 +76,10 @@ func TestEpisodesReusesConcurrentResponsesForDuplicateSeries(t *testing.T) {
 	var group sync.WaitGroup
 	errors := make(chan error, 2)
 	for range 2 {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			_, err := service.Episodes(context.Background(), "42", nil)
 			errors <- err
-		}()
+		})
 	}
 	group.Wait()
 	close(errors)
@@ -207,15 +205,13 @@ func TestWaitForRequestSpacesConcurrentRequestsAfterRateLimit(t *testing.T) {
 	var group sync.WaitGroup
 	completed := make(chan time.Duration, 3)
 	for range 3 {
-		group.Add(1)
-		go func() {
-			defer group.Done()
+		group.Go(func() {
 			if err := service.waitForRequest(context.Background()); err != nil {
 				t.Errorf("waitForRequest() error = %v", err)
 				return
 			}
 			completed <- time.Since(start)
-		}()
+		})
 	}
 	group.Wait()
 	close(completed)

@@ -317,7 +317,6 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 	}
 
 	for _, upload := range uploads {
-		upload := upload
 		eg.Go(func() error {
 			paddingLength := padder.PaddingLength(upload.DisplayName, 1)
 			tracker := &progress.Tracker{
