@@ -40,7 +40,7 @@ func TestStartSpinnerUsesConfiguredRefreshInterval(t *testing.T) {
 	}
 }
 
-func TestNewProgressWriterRespectsConfiguredRefreshInterval(t *testing.T) {
+func TestProgressWriterRespectsConfiguredRefreshInterval(t *testing.T) {
 	const refreshInterval = time.Second
 
 	previousInterval := viper.GetDuration(config.KeyTermRefreshInterval)
@@ -50,7 +50,8 @@ func TestNewProgressWriterRespectsConfiguredRefreshInterval(t *testing.T) {
 	})
 
 	writes := make(chan struct{}, 10)
-	pw := NewProgressWriter(progressWriteProbe{writes: writes}, 1)
+	pw := newProgressWriter(progressWriteProbe{writes: writes}, 1)
+	go pw.Render()
 	tracker := &progress.Tracker{Message: "test", Total: 100}
 	pw.AppendTracker(tracker)
 	t.Cleanup(func() {

@@ -7,10 +7,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -137,7 +137,7 @@ func New() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", 0, "maximum number of parallel processes. 0 means no limit")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
 	cmd.Flags().StringVar(&streamLang, "stream", "", "reference stream ISO 639-3 language code (defaults to the subtitle language when known)")
 	cmd.Flags().StringVar(&streamType, "stream-type", "audio", "reference stream type (audio|sub)")
 	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")
@@ -360,53 +360,35 @@ func process(ctx context.Context, out io.Writer, jobs []syncJob) error {
 		streams[i] = stream
 	}
 
-	pw := cmdutil.NewProgressWriter(out, len(jobs))
-
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-	if maxParallel > 0 {
-		eg.SetLimit(maxParallel)
-	}
-
 	padder := str.NewPadder(videoFiles)
 
-	for index, job := range jobs {
-		eg.Go(func() error {
-			subLang := languageForSubtitle(job.subtitle, subtitleLang)
-			paddingLength := padder.PaddingLength(job.video, 12)
-			tracker := &progress.Tracker{
-				DeferStart: true,
-				Message:    fmt.Sprintf("%s%*s", job.video, paddingLength, " "),
-				Total:      100,
-			}
-			pw.AppendTracker(tracker)
+	return cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+		for index, job := range jobs {
+			eg.Go(func() error {
+				subLang := languageForSubtitle(job.subtitle, subtitleLang)
+				paddingLength := padder.PaddingLength(job.video, 12)
+				tracker := &progress.Tracker{
+					DeferStart: true,
+					Message:    fmt.Sprintf("%s%*s", job.video, paddingLength, " "),
+					Total:      100,
+				}
+				pw.AppendTracker(tracker)
 
-			s := syncer.
-				New(
-					job.video,
-					normalizeSubsyncLanguage(firstNonEmpty(videoLang, streams[index].language)),
-					job.subtitle,
-					subLang,
-					streams[index].index+1,
-					outputSubtitleName(job.video, subLang, job.forced),
-				).
-				SetOutput(out).
-				SetTracker(tracker)
-			return s.Run(ctx)
-		})
-	}
-	if err := eg.Wait(); err != nil {
-		return err
-	}
-
-	for pw.IsRenderInProgress() {
-		if pw.LengthActive() == 0 {
-			pw.Stop()
+				s := syncer.
+					New(
+						job.video,
+						normalizeSubsyncLanguage(firstNonEmpty(videoLang, streams[index].language)),
+						job.subtitle,
+						subLang,
+						streams[index].index+1,
+						outputSubtitleName(job.video, subLang, job.forced),
+					).
+					SetOutput(out).
+					SetTracker(tracker)
+				return s.Run(ctx)
+			})
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	return nil
+	})
 }
 
 func languageForSubtitle(subtitle, override string) string {

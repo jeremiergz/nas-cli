@@ -6,8 +6,8 @@ import (
 	"io"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -136,7 +136,7 @@ func New() *cobra.Command {
 	cmd.Flags().BoolVarP(&delete, "delete", "d", false, "delete original converted files")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
 	cmd.Flags().StringArrayVar(&languageRegions, "lang-region", nil, "override default language regions")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", 0, "maximum number of parallel processes. 0 means no limit")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
 	cmd.Flags().StringArrayVarP(&subtitleLanguages, "language", "l", []string{"eng", "fre"}, "language tracks to merge")
 	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")
 	cmd.Flags().StringArrayVarP(&videoExtensions, "video-ext", "e", util.AcceptedVideoExtensions, "filter video files by extension")
@@ -147,43 +147,25 @@ func New() *cobra.Command {
 
 // Merges show language tracks into one video file.
 func process(ctx context.Context, w io.Writer, files []*media.File) error {
-	pw := cmdutil.NewProgressWriter(w, len(files))
-
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-	if maxParallel > 0 {
-		eg.SetLimit(maxParallel)
-	}
-
 	padder := str.NewPadder(lo.Map(files, func(file *media.File, _ int) string { return file.Basename() }))
 
-	for _, file := range files {
-		eg.Go(func() error {
-			paddingLength := padder.PaddingLength(file.Basename(), 1)
-			tracker := &progress.Tracker{
-				DeferStart: true,
-				Message:    fmt.Sprintf("%s%*s", file.Basename(), paddingLength, " "),
-				Total:      100,
-			}
-			pw.AppendTracker(tracker)
+	return cmdutil.RunWithProgress(w, len(files), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+		for _, file := range files {
+			eg.Go(func() error {
+				paddingLength := padder.PaddingLength(file.Basename(), 1)
+				tracker := &progress.Tracker{
+					DeferStart: true,
+					Message:    fmt.Sprintf("%s%*s", file.Basename(), paddingLength, " "),
+					Total:      100,
+				}
+				pw.AppendTracker(tracker)
 
-			c := cleaner.
-				New(file, !delete, shouldOverrideLanguageRegions).
-				SetOutput(w).
-				SetTracker(tracker)
-			return c.Run(ctx)
-		})
-	}
-	if err := eg.Wait(); err != nil {
-		return err
-	}
-
-	for pw.IsRenderInProgress() {
-		if pw.LengthActive() == 0 {
-			pw.Stop()
+				c := cleaner.
+					New(file, !delete, shouldOverrideLanguageRegions).
+					SetOutput(w).
+					SetTracker(tracker)
+				return c.Run(ctx)
+			})
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	return nil
+	})
 }

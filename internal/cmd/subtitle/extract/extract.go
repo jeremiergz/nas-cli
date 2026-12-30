@@ -7,9 +7,9 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -130,7 +130,7 @@ func New() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", 0, "maximum number of parallel processes. 0 means no limit")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 
 	return cmd
@@ -170,45 +170,27 @@ func displayList(out io.Writer, wd string, entries []mkvEntry) {
 
 // Extracts subtitles from MKV files using ffmpeg.
 func process(ctx context.Context, w io.Writer, entries []mkvEntry) error {
-	pw := cmdutil.NewProgressWriter(w, len(entries))
-
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-	if maxParallel > 0 {
-		eg.SetLimit(maxParallel)
-	}
-
 	padder := str.NewPadder(lo.Map(entries, func(e mkvEntry, _ int) string { return e.file }))
 
-	for _, entry := range entries {
-		eg.Go(func() error {
-			paddingLength := padder.PaddingLength(entry.file, 1)
-			tracker := &progress.Tracker{
-				DeferStart: true,
-				Message:    fmt.Sprintf("%s%*s", entry.file, paddingLength, " "),
-				Total:      100,
-			}
-			pw.AppendTracker(tracker)
+	return cmdutil.RunWithProgress(w, len(entries), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+		for _, entry := range entries {
+			eg.Go(func() error {
+				paddingLength := padder.PaddingLength(entry.file, 1)
+				tracker := &progress.Tracker{
+					DeferStart: true,
+					Message:    fmt.Sprintf("%s%*s", entry.file, paddingLength, " "),
+					Total:      100,
+				}
+				pw.AppendTracker(tracker)
 
-			ex := extractor.
-				New(entry.file, entry.streams, entry.duration).
-				SetOutput(w).
-				SetTracker(tracker)
-			return ex.Run(ctx)
-		})
-	}
-	if err := eg.Wait(); err != nil {
-		return err
-	}
-
-	for pw.IsRenderInProgress() {
-		if pw.LengthActive() == 0 {
-			pw.Stop()
+				ex := extractor.
+					New(entry.file, entry.streams, entry.duration).
+					SetOutput(w).
+					SetTracker(tracker)
+				return ex.Run(ctx)
+			})
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	return nil
+	})
 }
 
 type mkvIdentification struct {

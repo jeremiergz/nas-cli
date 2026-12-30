@@ -6,8 +6,8 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -110,7 +110,7 @@ func New() *cobra.Command {
 	cmd.Flags().BoolVarP(&cleanFirst, "clean", "c", false, "clean subtitle files before merging")
 	cmd.Flags().BoolVarP(&delete, "delete", "d", false, "delete original files")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", 0, "maximum number of parallel processes. 0 means no limit")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
 	cmd.Flags().StringArrayVarP(&subtitleLanguages, "language", "l", []string{"eng", "fre"}, "language tracks to merge")
 	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")
 	cmd.Flags().StringArrayVarP(&videoExtensions, "video-ext", "e", util.AcceptedVideoExtensions, "filter video files by extension")
@@ -170,68 +170,49 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 		}
 	}
 
-	pw := cmdutil.NewProgressWriter(w, totalTrackers)
-
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-	if maxParallel > 0 {
-		eg.SetLimit(maxParallel)
-	}
-
 	padder := str.NewPadder(allFileNames)
 
-	for _, file := range files {
-		eg.Go(func() error {
-			// Clean each subtitle sequentially, then merge.
-			if cleanFirst {
-				for _, subtitleName := range subtitleFileNames(file.Subtitles()) {
-					paddingLength := padder.PaddingLength(subtitleName, 1)
-					tracker := &progress.Tracker{
-						DeferStart: true,
-						Message:    fmt.Sprintf("%s%*s", subtitleName, paddingLength, " "),
-						Total:      100,
-					}
-					pw.AppendTracker(tracker)
+	return cmdutil.RunWithProgress(w, totalTrackers, maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+		for _, file := range files {
+			eg.Go(func() error {
+				// Clean each subtitle sequentially, then merge.
+				if cleanFirst {
+					for _, subtitleName := range subtitleFileNames(file.Subtitles()) {
+						paddingLength := padder.PaddingLength(subtitleName, 1)
+						tracker := &progress.Tracker{
+							DeferStart: true,
+							Message:    fmt.Sprintf("%s%*s", subtitleName, paddingLength, " "),
+							Total:      100,
+						}
+						pw.AppendTracker(tracker)
 
-					subtitlePath := filepath.Join(filepath.Dir(file.FilePath()), subtitleName)
-					c := cleaner.
-						New(subtitlePath, true).
-						SetOutput(w).
-						SetTracker(tracker)
-					if err := c.Run(ctx); err != nil {
-						return err
+						subtitlePath := filepath.Join(filepath.Dir(file.FilePath()), subtitleName)
+						c := cleaner.
+							New(subtitlePath, true).
+							SetOutput(w).
+							SetTracker(tracker)
+						if err := c.Run(ctx); err != nil {
+							return err
+						}
 					}
 				}
-			}
 
-			paddingLength := padder.PaddingLength(file.Basename(), 1)
-			tracker := &progress.Tracker{
-				DeferStart: true,
-				Message:    fmt.Sprintf("%s%*s", file.Basename(), paddingLength, " "),
-				Total:      100,
-			}
-			pw.AppendTracker(tracker)
+				paddingLength := padder.PaddingLength(file.Basename(), 1)
+				tracker := &progress.Tracker{
+					DeferStart: true,
+					Message:    fmt.Sprintf("%s%*s", file.Basename(), paddingLength, " "),
+					Total:      100,
+				}
+				pw.AppendTracker(tracker)
 
-			m := merger.
-				New(file, keepOriginal).
-				SetOutput(w).
-				SetTracker(tracker)
-			return m.Run(ctx)
-		})
-	}
-
-	if err := eg.Wait(); err != nil {
-		return err
-	}
-
-	for pw.IsRenderInProgress() {
-		if pw.LengthActive() == 0 {
-			pw.Stop()
+				m := merger.
+					New(file, keepOriginal).
+					SetOutput(w).
+					SetTracker(tracker)
+				return m.Run(ctx)
+			})
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	return nil
+	})
 }
 
 // subtitleFileNames extracts all filenames from a Subtitles map.

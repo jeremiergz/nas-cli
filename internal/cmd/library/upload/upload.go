@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -234,14 +233,6 @@ type upload struct {
 }
 
 func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.Kind) error {
-	pw := cmdutil.NewProgressWriter(out, len(uploads))
-
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-	if maxParallel > 0 {
-		eg.SetLimit(maxParallel)
-	}
-
 	// Group uploads by destination directory so we can ask for a bunch of uploads at once
 	// instead of one by one.
 	uploadsGroupedByDirName := lo.GroupBy(uploads, func(u *upload) string {
@@ -304,35 +295,25 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 		permissionsDepth = 1
 	}
 
-	for _, upload := range uploads {
-		eg.Go(func() error {
-			paddingLength := padder.PaddingLength(upload.DisplayName, 1)
-			tracker := &progress.Tracker{
-				DeferStart: true,
-				Message:    fmt.Sprintf("%s%*s", upload.DisplayName, paddingLength, " "),
-				Total:      100,
-			}
-			pw.AppendTracker(tracker)
+	return cmdutil.RunWithProgress(out, len(uploads), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+		for _, upload := range uploads {
+			eg.Go(func() error {
+				paddingLength := padder.PaddingLength(upload.DisplayName, 1)
+				tracker := &progress.Tracker{
+					DeferStart: true,
+					Message:    fmt.Sprintf("%s%*s", upload.DisplayName, paddingLength, " "),
+					Total:      100,
+				}
+				pw.AppendTracker(tracker)
 
-			u := uploader.
-				New(kind, upload.File, upload.ImageFiles, upload.Destination, !delete, permissionsDepth).
-				SetOutput(out).
-				SetTracker(tracker)
-			return u.Run(ctx)
-		})
-	}
-	if err := eg.Wait(); err != nil {
-		return err
-	}
-
-	for pw.IsRenderInProgress() {
-		if pw.LengthActive() == 0 {
-			pw.Stop()
+				u := uploader.
+					New(kind, upload.File, upload.ImageFiles, upload.Destination, !delete, permissionsDepth).
+					SetOutput(out).
+					SetTracker(tracker)
+				return u.Run(ctx)
+			})
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	return nil
+	})
 }
 
 func printUploads(out io.Writer, uploadsGroupedByDirName map[string][]*upload, kind media.Kind) {

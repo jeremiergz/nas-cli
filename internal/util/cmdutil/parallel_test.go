@@ -1,0 +1,63 @@
+package cmdutil
+
+import (
+	"errors"
+	"sync/atomic"
+	"testing"
+
+	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/stretchr/testify/assert"
+	"golang.org/x/sync/errgroup"
+)
+
+func Test_ParallelLimit(t *testing.T) {
+	previous := MaxConcurrentGoroutines
+	t.Cleanup(func() { MaxConcurrentGoroutines = previous })
+
+	tests := map[string]struct {
+		limit, max, want int
+	}{
+		"explicit limit":      {limit: 2, max: 10, want: 2},
+		"no limit uses max":   {limit: 0, max: 10, want: 10},
+		"never blocks":        {limit: 0, max: 0, want: -1},
+		"negative is ignored": {limit: -5, max: -1, want: -1},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			MaxConcurrentGoroutines = tt.max
+			assert.Equal(t, tt.want, parallelLimit(tt.limit))
+		})
+	}
+}
+
+func Test_RunWithProgress_Renders_All_Tasks_When_One_Fails(t *testing.T) {
+	wantErr := errors.New("failed")
+	out := &SyncBuffer{}
+	var completed atomic.Int32
+
+	err := RunWithProgress(out, 3, 1, func(eg *errgroup.Group, pw progress.Writer) {
+		for _, name := range []string{"first", "second", "third"} {
+			eg.Go(func() error {
+				tracker := &progress.Tracker{Message: name, Total: 100}
+				pw.AppendTracker(tracker)
+				if name == "first" {
+					tracker.MarkAsErrored()
+					return wantErr
+				}
+				tracker.MarkAsDone()
+				completed.Add(1)
+				return nil
+			})
+		}
+	})
+
+	assert.ErrorIs(t, err, wantErr)
+	assert.Equal(t, int32(2), completed.Load())
+	assert.Contains(t, out.String(), "first")
+	assert.Contains(t, out.String(), "second")
+	assert.Contains(t, out.String(), "third")
+}
+
+func Test_RunWithProgress_Returns_Without_Tasks(t *testing.T) {
+	assert.NoError(t, RunWithProgress(&SyncBuffer{}, 0, 0, func(*errgroup.Group, progress.Writer) {}))
+}

@@ -6,7 +6,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
-	"time"
+	"runtime"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -135,39 +135,29 @@ func PrintSubtitles(w io.Writer, files []string) {
 // Cleans subtitle files by applying the following transformations:
 //   - Merge duplicate timestamps
 func process(ctx context.Context, w io.Writer, subtitleFiles []string, keepOriginal bool) error {
-	pw := cmdutil.NewProgressWriter(w, len(subtitleFiles))
-
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-
 	padder := str.NewPadder(subtitleFiles)
 
-	for _, subtitleFile := range subtitleFiles {
-		eg.Go(func() error {
-			subtitleFilePath := filepath.Join(config.WD, subtitleFile)
-			paddingLength := padder.PaddingLength(subtitleFile, 1)
-			tracker := &progress.Tracker{
-				DeferStart: true,
-				Message:    fmt.Sprintf("%s%*s", subtitleFile, paddingLength, " "),
-				Total:      100,
-			}
-			pw.AppendTracker(tracker)
+	err := cmdutil.RunWithProgress(w, len(subtitleFiles), runtime.NumCPU(), func(eg *errgroup.Group, pw progress.Writer) {
+		for _, subtitleFile := range subtitleFiles {
+			eg.Go(func() error {
+				subtitleFilePath := filepath.Join(config.WD, subtitleFile)
+				paddingLength := padder.PaddingLength(subtitleFile, 1)
+				tracker := &progress.Tracker{
+					DeferStart: true,
+					Message:    fmt.Sprintf("%s%*s", subtitleFile, paddingLength, " "),
+					Total:      100,
+				}
+				pw.AppendTracker(tracker)
 
-			c := cleaner.New(subtitleFilePath, keepOriginal).
-				SetOutput(w).
-				SetTracker(tracker)
-			return c.Run(ctx)
-		})
-	}
-	if err := eg.Wait(); err != nil {
-		return fmt.Errorf("failed to clean subtitle files: %w", err)
-	}
-
-	for pw.IsRenderInProgress() {
-		if pw.LengthActive() == 0 {
-			pw.Stop()
+				c := cleaner.New(subtitleFilePath, keepOriginal).
+					SetOutput(w).
+					SetTracker(tracker)
+				return c.Run(ctx)
+			})
 		}
-		time.Sleep(100 * time.Millisecond)
+	})
+	if err != nil {
+		return fmt.Errorf("failed to clean subtitle files: %w", err)
 	}
 
 	return nil
