@@ -2,6 +2,7 @@ package util
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -10,15 +11,16 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-type SortAlphabetic []string
-
-func (list SortAlphabetic) Len() int { return len(list) }
-
-func (list SortAlphabetic) Less(i, j int) bool {
-	return (strings.ToLower(list[i])) < (strings.ToLower(list[j]))
+// SortAlphabetically sorts given list, ignoring case.
+func SortAlphabetically(list []string) {
+	lowercased := make(map[string]string, len(list))
+	for _, item := range list {
+		lowercased[item] = strings.ToLower(item)
+	}
+	slices.SortFunc(list, func(a, b string) int {
+		return strings.Compare(lowercased[a], lowercased[b])
+	})
 }
-
-func (list SortAlphabetic) Swap(i, j int) { list[i], list[j] = list[j], list[i] }
 
 // Removes all diacritics from given string.
 func RemoveDiacritics(s string) string {

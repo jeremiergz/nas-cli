@@ -3,6 +3,8 @@ package util
 import (
 	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 func TestRemoveDiacriticsConcurrent(t *testing.T) {
@@ -19,4 +21,10 @@ func TestRemoveDiacriticsConcurrent(t *testing.T) {
 	}
 
 	workers.Wait()
+}
+
+func Test_SortAlphabetically_Ignores_Case(t *testing.T) {
+	list := []string{"beta", "Gamma", "Alpha"}
+	SortAlphabetically(list)
+	assert.Equal(t, []string{"Alpha", "beta", "Gamma"}, list)
 }

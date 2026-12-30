@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -78,7 +77,7 @@ func New() *cobra.Command {
 				return nil
 			}
 
-			sort.Sort(util.SortAlphabetic(mkvFiles))
+			util.SortAlphabetically(mkvFiles)
 
 			var entries []mkvEntry
 			for _, f := range mkvFiles {
