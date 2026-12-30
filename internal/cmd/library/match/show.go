@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/jeremiergz/nas-cli/internal/cmd/media/library/match/internal/plex"
+	"github.com/jeremiergz/nas-cli/internal/cmd/library/match/internal/plex"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 

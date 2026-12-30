@@ -21,7 +21,7 @@ import (
 	"github.com/spf13/viper"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/jeremiergz/nas-cli/internal/cmd/media/library/upload/internal/uploader"
+	"github.com/jeremiergz/nas-cli/internal/cmd/library/upload/internal/uploader"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/image"
 	"github.com/jeremiergz/nas-cli/internal/media"
@@ -47,18 +47,19 @@ var (
 )
 
 func New() *cobra.Command {
-	cmd := &cobra.Command{
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
 		Use:     "upload",
 		Aliases: []string{"up"},
 		Short:   uploadDesc,
 		Long:    uploadDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		PersistentPreRunE: func(calledCmd *cobra.Command, args []string) error {
 			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRunE\n", cmd.CommandPath())
+				fmt.Fprintf(calledCmd.OutOrStdout(), "%s PersistentPreRunE\n", calledCmd.CommandPath())
 			}
 
-			err := cmdutil.CallParentPersistentPreRunE(cmd.Parent(), args)
+			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
 			if err != nil {
 				return err
 			}
@@ -74,7 +75,7 @@ func New() *cobra.Command {
 				}
 			}
 
-			if cmd.Name() == "upload" {
+			if calledCmd.Name() == "upload" {
 				options := []string{
 					"movies",
 					"tvshows",
@@ -86,7 +87,7 @@ func New() *cobra.Command {
 					WithOptions(options).
 					Show()
 			} else {
-				selectedCommand = cmd.Name()
+				selectedCommand = calledCmd.Name()
 			}
 
 			selectedDir := "."

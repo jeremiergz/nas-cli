@@ -9,8 +9,10 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd"
 	"github.com/jeremiergz/nas-cli/internal/cmd/completion"
 	"github.com/jeremiergz/nas-cli/internal/cmd/config"
+	"github.com/jeremiergz/nas-cli/internal/cmd/file"
 	"github.com/jeremiergz/nas-cli/internal/cmd/info"
-	"github.com/jeremiergz/nas-cli/internal/cmd/media"
+	"github.com/jeremiergz/nas-cli/internal/cmd/library"
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle"
 	"github.com/jeremiergz/nas-cli/internal/cmd/version"
 )
 
@@ -40,8 +42,10 @@ func main() {
 	rootCmd := cmd.New()
 	rootCmd.AddCommand(completion.New())
 	rootCmd.AddCommand(config.New())
+	rootCmd.AddCommand(file.New())
 	rootCmd.AddCommand(info.New())
-	rootCmd.AddCommand(media.New())
+	rootCmd.AddCommand(library.New())
+	rootCmd.AddCommand(subtitle.New())
 	rootCmd.AddCommand(version.New())
 
 	ctx := context.Background()

@@ -15,18 +15,19 @@ var (
 )
 
 func New() *cobra.Command {
-	cmd := &cobra.Command{
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
 		Use:     "match",
 		Aliases: []string{"mt"},
 		Short:   matchDesc,
 		Long:    matchDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		PersistentPreRunE: func(calledCmd *cobra.Command, args []string) error {
 			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRunE\n", cmd.CommandPath())
+				fmt.Fprintf(calledCmd.OutOrStdout(), "%s PersistentPreRunE\n", calledCmd.CommandPath())
 			}
 
-			err := cmdutil.CallParentPersistentPreRunE(cmd.Parent(), args)
+			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
 			if err != nil {
 				return err
 			}

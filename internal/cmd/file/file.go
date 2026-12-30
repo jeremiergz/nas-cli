@@ -1,28 +1,29 @@
-package media
+package file
 
 import (
 	"fmt"
 
 	"github.com/spf13/cobra"
 
-	"github.com/jeremiergz/nas-cli/internal/cmd/media/file"
-	"github.com/jeremiergz/nas-cli/internal/cmd/media/library"
-	"github.com/jeremiergz/nas-cli/internal/cmd/media/subtitle"
+	"github.com/jeremiergz/nas-cli/internal/cmd/file/clean"
+	"github.com/jeremiergz/nas-cli/internal/cmd/file/format"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 var (
-	mediaDesc = "Set of utilities for media management"
+	fileDesc  = "Manage media files"
 	ownership string
 )
 
 func New() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "media",
-		Short: mediaDesc,
-		Long:  mediaDesc + ".",
-		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+	var cmd *cobra.Command
+	cmd = &cobra.Command{
+		Use:     "file",
+		Aliases: []string{"f"},
+		Short:   fileDesc,
+		Long:    fileDesc + ".",
+		PersistentPreRunE: func(_ *cobra.Command, args []string) error {
 			if cmdutil.DebugMode {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRunE\n", cmd.CommandPath())
 			}
@@ -42,9 +43,8 @@ func New() *cobra.Command {
 	}
 
 	cmd.PersistentFlags().StringVarP(&ownership, "owner", "o", "", "override default ownership")
-	cmd.AddCommand(file.New())
-	cmd.AddCommand(library.New())
-	cmd.AddCommand(subtitle.New())
+	cmd.AddCommand(clean.New())
+	cmd.AddCommand(format.New())
 
 	return cmd
 }
