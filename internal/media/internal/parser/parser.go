@@ -6,9 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"golang.org/x/text/cases"
-	"golang.org/x/text/language"
 )
 
 var (
@@ -127,29 +124,57 @@ func Parse(filename string) (*DownloadedFile, error) {
 	return file, nil
 }
 
-var (
-	caser = cases.Title(language.Und)
-)
-
+// setField assigns a parsed value to the field matching the pattern name. Unknown names are ignored.
 func setField(file *DownloadedFile, field, val string) {
-	kind := reflect.TypeFor[*DownloadedFile]()
-	value := reflect.ValueOf(file)
-	field = caser.String(field)
-	v, _ := kind.Elem().FieldByName(field)
-
-	switch v.Type.Kind() {
-	case reflect.Bool:
-		value.Elem().FieldByName(field).SetBool(true)
-
-	case reflect.Int:
-		clean, _ := strconv.ParseInt(val, 10, 64)
-		value.Elem().FieldByName(field).SetInt(clean)
-
-	case reflect.Uint:
-		clean, _ := strconv.ParseUint(val, 10, 64)
-		value.Elem().FieldByName(field).SetUint(clean)
-
-	case reflect.String:
-		value.Elem().FieldByName(field).SetString(val)
+	switch field {
+	case "season":
+		file.Season = atoi(val)
+	case "episode":
+		file.Episode = atoi(val)
+	case "year":
+		file.Year = atoi(val)
+	case "resolution":
+		file.Resolution = val
+	case "quality":
+		file.Quality = val
+	case "codec":
+		file.Codec = val
+	case "audio":
+		file.Audio = val
+	case "region":
+		file.Region = val
+	case "size":
+		file.Size = val
+	case "website":
+		file.Website = val
+	case "language":
+		file.Language = val
+	case "sbs":
+		file.Sbs = val
+	case "container":
+		file.Container = val
+	case "group":
+		file.Group = val
+	case "extended":
+		file.Extended = true
+	case "hardcoded":
+		file.Hardcoded = true
+	case "proper":
+		file.Proper = true
+	case "repack":
+		file.Repack = true
+	case "widescreen":
+		file.Widescreen = true
+	case "unrated":
+		file.Unrated = true
+	case "threeD":
+		file.ThreeD = true
+	case "title":
+		file.Title = val
 	}
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
 }
