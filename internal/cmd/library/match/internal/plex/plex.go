@@ -132,10 +132,13 @@ func WriteShowMatchingFile(show *Show, remotePath string) error {
 	if err != nil {
 		return fmt.Errorf("failed to create matching file %q: %w", remoteFilePath, err)
 	}
-	defer remoteFile.Close()
-
-	if _, err := remoteFile.Write([]byte(content.String())); err != nil {
-		return fmt.Errorf("failed to write to matching file %q: %w", remoteFilePath, err)
+	_, writeErr := remoteFile.Write([]byte(content.String()))
+	closeErr := remoteFile.Close()
+	if writeErr != nil {
+		return fmt.Errorf("failed to write to matching file %q: %w", remoteFilePath, writeErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("failed to save matching file %q: %w", remoteFilePath, closeErr)
 	}
 
 	if err := svc.SFTP.Client.Chmod(remoteFilePath, config.FileMode); err != nil {

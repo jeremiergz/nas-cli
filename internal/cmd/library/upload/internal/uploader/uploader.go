@@ -223,10 +223,14 @@ func (p *process) uploadImageFile(_ context.Context, imageFilePath, targetFilePa
 	if err != nil {
 		return fmt.Errorf("failed to open remote file: %w", err)
 	}
-	defer dst.Close()
-
-	if _, err := io.Copy(dst, src); err != nil {
-		return fmt.Errorf("failed to upload image file: %w", err)
+	_, copyErr := io.Copy(dst, src)
+	// Closing flushes the remote file, so its error is the one that reports a failed write.
+	closeErr := dst.Close()
+	if copyErr != nil {
+		return fmt.Errorf("failed to upload image file: %w", copyErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("failed to finish uploading image file: %w", closeErr)
 	}
 
 	return nil
