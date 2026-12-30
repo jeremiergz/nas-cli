@@ -52,7 +52,7 @@ func newMovieCmd() *cobra.Command {
 			}
 
 			if len(folders) == 0 {
-				fmt.Fprintln(cmd.OutOrStderr(), "Nothing to list")
+				pterm.Success.Println("Nothing to list")
 				return nil
 			}
 

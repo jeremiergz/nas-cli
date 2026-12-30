@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"testing"
 
+	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/pterm/pterm"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -43,4 +45,14 @@ func Test_MKVToolNixWarnings(t *testing.T) {
 	cancel()
 	_, err = MKVToolNixWarnings(ctx, exitWith(1), output)
 	assert.Error(t, err, "an interrupted command is not complete")
+}
+
+func Test_AddTrackerNotice(t *testing.T) {
+	tracker := &progress.Tracker{Message: "movie.mkv    "}
+
+	AddTrackerNotice(tracker, "first")
+	AddTrackerNotice(tracker, "second")
+
+	symbol := pterm.Yellow(SymbolWarning)
+	assert.Equal(t, "movie.mkv "+symbol+" first "+symbol+" second", tracker.Message)
 }

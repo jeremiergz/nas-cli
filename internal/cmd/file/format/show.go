@@ -48,7 +48,7 @@ func newShowCmd() *cobra.Command {
 				return nil
 			}
 
-			media.PrintShows(config.WD, shows)
+			media.PrintShows(cmd.OutOrStdout(), config.WD, shows)
 
 			if !dryRun {
 				var p prompt.Prompter

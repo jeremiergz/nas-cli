@@ -21,7 +21,7 @@ module="$(go list -m)"
 binary="$(basename "$module")"
 build_date="$(date -u +%FT%T.%3NZ)"
 git_commit="$(git rev-parse HEAD)"
-ldflags="-X ${module}/internal/config.AppName=${binary} -X ${module}/internal/config.BuildDate=${build_date} -X ${module}/internal/config.GitCommit=${git_commit} -X ${module}/internal/config.Version=${tag}"
+ldflags="-s -w -X ${module}/internal/config.AppName=${binary} -X ${module}/internal/config.BuildDate=${build_date} -X ${module}/internal/config.GitCommit=${git_commit} -X ${module}/internal/config.Version=${tag}"
 mkdir -p build
 
 output_suffix="${SUFFIX:-}"

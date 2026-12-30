@@ -3,6 +3,7 @@ package media
 import (
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -90,7 +91,7 @@ func (m *Movie) SetYear(year int) {
 }
 
 // Prints given movies array as a tree.
-func PrintMovies(wd string, movies []*Movie) {
+func PrintMovies(out io.Writer, wd string, movies []*Movie) {
 	lw := cmdutil.NewListWriter()
 	moviesCount := len(movies)
 
@@ -114,7 +115,7 @@ func PrintMovies(wd string, movies []*Movie) {
 		)
 	}
 
-	pterm.Println(lw.Render())
+	fmt.Fprintln(out, lw.Render())
 }
 
 var movieParsingRegexp = regexp.MustCompile(`^(?<name>.+)\s\((?<year>\d{4})\)\.(?<extension>.{3})$`)

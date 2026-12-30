@@ -98,7 +98,7 @@ func New() *cobra.Command {
 				return nil
 			}
 
-			media.PrintFiles(config.WD, files)
+			media.PrintFiles(out, config.WD, files)
 			if dryRun {
 				return nil
 			}

@@ -3,13 +3,13 @@ package media
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"uuid"
 
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 
 	"github.com/jeremiergz/nas-cli/internal/image"
@@ -287,7 +287,7 @@ func (l imageLister) baseImages(dir, referenceName string) (imageFiles []*image.
 }
 
 // Prints given files array as a tree.
-func PrintFiles(wd string, files []*File) {
+func PrintFiles(out io.Writer, wd string, files []*File) {
 	lw := cmdutil.NewListWriter()
 	filesCount := len(files)
 
@@ -305,5 +305,5 @@ func PrintFiles(wd string, files []*File) {
 		lw.AppendItem(f.Basename())
 	}
 
-	pterm.Println(lw.Render())
+	fmt.Fprintln(out, lw.Render())
 }

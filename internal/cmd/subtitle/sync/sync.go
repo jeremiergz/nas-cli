@@ -96,7 +96,7 @@ func New() *cobra.Command {
 			})
 			jobs, ambiguousSubtitles := matchingSubtitles(videoFiles, subtitleFiles, subtitleExtension)
 			for _, subtitle := range ambiguousSubtitles {
-				fmt.Fprintf(out, "Warning: skipped subtitle %s because multiple videos share its season and episode number.\n", subtitle)
+				pterm.Warning.Printfln("Skipped subtitle %s because multiple videos share its season and episode number", subtitle)
 			}
 			if len(jobs) == 0 {
 				pterm.Success.Println("No matching subtitle file to process")
@@ -354,7 +354,7 @@ func process(ctx context.Context, out io.Writer, jobs []syncJob) error {
 			}
 			streamsByVideoAndLanguage[key] = stream
 			if streamLang == "" && language == "" {
-				fmt.Fprintf(out, "Warning: could not infer a reference stream language from %s; using the default %s stream.\n", job.subtitle, streamType)
+				pterm.Warning.Printfln("Could not infer a reference stream language from %s, using the default %s stream", job.subtitle, streamType)
 			}
 		}
 		streams[i] = stream

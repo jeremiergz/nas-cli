@@ -39,7 +39,7 @@ func newMovieCmd() *cobra.Command {
 				return nil
 			}
 
-			media.PrintMovies(config.WD, movies)
+			media.PrintMovies(cmd.OutOrStdout(), config.WD, movies)
 
 			if !dryRun {
 				var p prompt.Prompter

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -176,7 +177,7 @@ func (l imageLister) seasonImages(dir, referenceName string) (imageFiles []*imag
 }
 
 // Prints given shows as a tree.
-func PrintShows(wd string, shows []*Show) {
+func PrintShows(out io.Writer, wd string, shows []*Show) {
 	lw := cmdutil.NewListWriter()
 	showsCount := len(shows)
 
@@ -231,7 +232,7 @@ func PrintShows(wd string, shows []*Show) {
 		lw.UnIndent()
 	}
 
-	pterm.Println(lw.Render())
+	fmt.Fprintln(out, lw.Render())
 }
 
 var showParsingRegexp = regexp.MustCompile(`^(?<name>.+)\s-\sS(?<season>\d{2})E(?<episode>\d{2,4})(?:-E?\d{2,4})?\.(?<extension>.{3})$`)

@@ -73,7 +73,7 @@ func New() *cobra.Command {
 				return err
 			}
 			if len(mkvFiles) == 0 {
-				fmt.Fprintln(out, "No MKV file to process")
+				pterm.Success.Println("No MKV file to process")
 				return nil
 			}
 
@@ -91,7 +91,7 @@ func New() *cobra.Command {
 			}
 
 			if len(entries) == 0 {
-				fmt.Fprintln(out, "No subtitle streams found")
+				pterm.Success.Println("No subtitle stream to process")
 				return nil
 			}
 

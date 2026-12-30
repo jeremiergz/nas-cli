@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"go.yaml.in/yaml/v4"
@@ -116,7 +117,7 @@ func init() {
 		viper.AutomaticEnv()
 		if err := viper.ReadInConfig(); err != nil {
 			if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
-				fmt.Fprintf(os.Stderr, "error: could not read configuration file: %v\n", err)
+				pterm.Error.WithWriter(os.Stderr).Printfln("could not read configuration file: %v", err)
 				os.Exit(1)
 			}
 		}

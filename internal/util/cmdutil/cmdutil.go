@@ -28,6 +28,14 @@ const (
 	CommandSubsync     string = "subsync"
 )
 
+// Symbols shown in front of messages and progress lines.
+const (
+	SymbolError   = "✘"
+	SymbolInfo    = "❯"
+	SymbolSuccess = "✔"
+	SymbolWarning = "⚠"
+)
+
 var (
 	// Whether debug mode is enabled or not.
 	DebugMode bool
@@ -77,8 +85,8 @@ func newProgressWriter(out io.Writer, expectedLength int) progress.Writer {
 	pw.Style().Options.TimeOverallPrecision = time.Second
 	pw.Style().Visibility.Tracker = false
 	pw.Style().Visibility.Value = false
-	pw.Style().Options.DoneString = fmt.Sprintf("  %s ", pterm.Green("✔"))
-	pw.Style().Options.ErrorString = fmt.Sprintf("  %s ", pterm.Red("✘"))
+	pw.Style().Options.DoneString = fmt.Sprintf("  %s ", pterm.Green(SymbolSuccess))
+	pw.Style().Options.ErrorString = fmt.Sprintf("  %s ", pterm.Red(SymbolError))
 	pw.Style().Options.PercentIndeterminate = "   "
 	pw.Style().Options.Separator = ""
 	pw.Style().Chars.BoxLeft = ""

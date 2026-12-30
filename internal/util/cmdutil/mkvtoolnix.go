@@ -50,7 +50,7 @@ func MKVToolNixWarnings(ctx context.Context, err error, output *SyncBuffer) ([]s
 func AddTrackerNotice(tracker *progress.Tracker, notice string) {
 	tracker.UpdateMessage(fmt.Sprintf("%s %s %s",
 		strings.TrimRight(tracker.Message, " "),
-		pterm.FgYellow.Sprint("[!]"),
+		pterm.Yellow(SymbolWarning),
 		notice,
 	))
 }

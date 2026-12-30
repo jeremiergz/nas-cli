@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
@@ -154,7 +155,7 @@ func processMissing(cmd *cobra.Command, kind string) error {
 		return fmt.Errorf("could not stop spinner: %w", err)
 	}
 	if missingCount == 0 {
-		fmt.Fprintln(cmd.OutOrStdout(), "No missing aired episodes found.")
+		pterm.Success.Println("No missing aired episodes found")
 		return nil
 	}
 	return renderMissing(cmd.OutOrStdout(), kind, missingShows, missingCount)
