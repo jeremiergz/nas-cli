@@ -11,6 +11,7 @@ description = "Remove build and coverage outputs"
 run = "rm -rf build coverage"
 
 [tasks.build]
+quiet = true
 description = "Build the CLI for the current platform, or for GOOS/GOARCH with SUFFIX"
 run = '''
 set -euo pipefail
@@ -56,6 +57,7 @@ depends = [
 ]
 
 [tasks.test]
+quiet = true
 description = "Run the test suite with coverage instrumentation"
 run = '''
 set -euo pipefail
@@ -80,6 +82,7 @@ description = "Run tests and open the HTML coverage report"
 run = "go tool cover -html coverage/profile.cov"
 
 [tasks.release]
+quiet = true
 confirm = "This tests main, creates a release tag, and pushes both. Continue?"
 description = "Create and push the next calendar-versioned release"
 run = '''
