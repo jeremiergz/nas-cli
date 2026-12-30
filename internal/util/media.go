@@ -27,31 +27,33 @@ var (
 	// Accepted subtitle extension.
 	AcceptedSubtitleExtension = "srt"
 
-	ownershipRegexp = regexp.MustCompile(`^(\w+):?(\w+)?$`)
+	// Valid characters for user and group names on Unix systems.
+	ownershipNameRegexp = regexp.MustCompile(`^[\w.-]+$`)
 )
 
+// InitOwnership sets the UID and GID applied to processed files from an "<user>[:group]" value.
+// Without a value, the current user and its primary group are used.
 func InitOwnership(ownership string) (err error) {
-	selectedUser, _ := user.Current()
+	selectedUser, err := user.Current()
+	if err != nil {
+		return fmt.Errorf("could not find current user: %w", err)
+	}
 	selectedGroup := &user.Group{Gid: selectedUser.Gid}
 
 	if ownership != "" {
-		if !ownershipRegexp.MatchString(ownership) {
+		userName, groupName, hasGroup := strings.Cut(ownership, ":")
+		if !ownershipNameRegexp.MatchString(userName) || (groupName != "" && !ownershipNameRegexp.MatchString(groupName)) {
 			return fmt.Errorf("ownership must be expressed as <user>[:group]")
 		}
 
-		matches := strings.Split(ownership, ":")
-
-		userName := matches[0]
 		selectedUser, err = user.Lookup(userName)
 		if err != nil {
 			return fmt.Errorf("could not find user %s", userName)
 		}
 
-		if len(matches) > 1 {
-			groupName := userName
-			if matches[1] != "" {
-				groupName = matches[1]
-			}
+		// Like chown, "<user>:" means the user's login group.
+		selectedGroup = &user.Group{Gid: selectedUser.Gid}
+		if hasGroup && groupName != "" {
 			selectedGroup, err = user.LookupGroup(groupName)
 			if err != nil {
 				return fmt.Errorf("could not find group %s", groupName)
