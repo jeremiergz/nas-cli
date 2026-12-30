@@ -16,6 +16,7 @@ import (
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
@@ -82,6 +83,7 @@ func (p *process) Run(ctx context.Context) error {
 
 		args := []string{
 			"-y",
+			"-v", "error",
 			"-i", inputPath,
 			"-map", fmt.Sprintf("0:s:%d", stream.SubtitleIndex),
 			"-progress", "pipe:1",
@@ -122,7 +124,12 @@ func (p *process) Run(ctx context.Context) error {
 
 		if err := ffmpeg.Wait(); err != nil {
 			p.tracker.MarkAsErrored()
-			return fmt.Errorf("failed to extract %s subtitle from %s: %w", stream.Lang, p.inputFile, err)
+			// The subtitle is incomplete at best.
+			_ = os.Remove(outPath)
+			return util.ErrorFromStrings(
+				fmt.Errorf("failed to extract %s subtitle from %s: %w", stream.Lang, p.inputFile, err),
+				bufErr.String(),
+			)
 		}
 
 		if err := fsutil.SetOwnerAndMode(outPath, config.UID, config.GID, config.FileMode); err != nil {
