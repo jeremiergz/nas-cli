@@ -227,8 +227,8 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 
 	os.Chown(tmpFilePath, config.UID, config.GID)
 	os.Chmod(tmpFilePath, config.FileMode)
-	os.Remove(originalFilePath)
 
+	// Renaming over the original replaces it in one step, so the original is never lost if this fails.
 	if err := os.Rename(tmpFilePath, originalFilePath); err != nil {
 		return fmt.Errorf("failed to replace file after PGS removal: %w", err)
 	}
