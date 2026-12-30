@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -31,14 +33,17 @@ var (
 type process struct {
 	file         *media.File
 	keepOriginal bool
+	subtitles    map[string][]media.Subtitle
 	tracker      *progress.Tracker
 	w            io.Writer
 }
 
-func New(file *media.File, keepOriginal bool) svc.Runnable {
+// New returns a process that merges given subtitles, indexed by language, into the video file.
+func New(file *media.File, subtitles map[string][]media.Subtitle, keepOriginal bool) svc.Runnable {
 	return &process{
 		file:         file,
 		keepOriginal: keepOriginal,
+		subtitles:    subtitles,
 		w:            os.Stdout,
 	}
 }
@@ -55,8 +60,7 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.Start()
 
-	subtitles := p.file.Subtitles()
-	if len(subtitles) == 0 {
+	if len(p.subtitles) == 0 {
 		p.tracker.MarkAsDone()
 		return nil
 	}
@@ -72,7 +76,7 @@ func (p *process) Run(ctx context.Context) error {
 		{currentPath: videoFileBackupPath, originalPath: p.file.FilePath()},
 	}
 
-	options, backups, removedPGS, err := computeMergeOptions(ctx, p.file.FilePath(), videoFileBackupPath, backups, subtitles)
+	options, backups, removedPGS, err := computeMergeOptions(ctx, p.file.FilePath(), videoFileBackupPath, backups, p.subtitles)
 	if err != nil {
 		p.tracker.MarkAsErrored()
 		return errors.Join(err, restoreBackups(backups))
@@ -134,6 +138,7 @@ func (p *process) Run(ctx context.Context) error {
 
 // Holds forced and full subtitle track entries for a single language.
 type subtitleGroup struct {
+	lang   string
 	forced []string
 	full   []string
 }
@@ -198,8 +203,8 @@ func computeMergeOptions(
 		}
 	}
 
-	for lang, subs := range subtitles {
-		for _, sub := range subs {
+	for _, lang := range slices.Sorted(maps.Keys(subtitles)) {
+		for _, sub := range subtitles[lang] {
 			addInput(lang, sub.Name, sub.Kind == media.SubtitleKindForced)
 		}
 	}
@@ -243,9 +248,7 @@ func computeMergeOptions(
 	}
 
 	nonSubtitle := []string{}
-	frenchSubs := subtitleGroup{}
-	englishSubs := subtitleGroup{}
-	otherSubs := subtitleGroup{}
+	subtitleGroups := []*subtitleGroup{{lang: "fre"}, {lang: "eng"}}
 	// Collect subtitle track IDs to keep from the video input.
 	videoSubtitleTrackIDsToKeep := []string{}
 	videoIndex := len(inputFiles) - 1
@@ -308,12 +311,17 @@ func computeMergeOptions(
 			}
 
 			// Categorize subtitle track by language, separating forced from full.
-			group := &otherSubs
 			if isFrench(norm) {
-				group = &frenchSubs
+				norm = "fre"
 			} else if isEnglish(norm) {
-				group = &englishSubs
+				norm = "eng"
 			}
+			groupIndex := slices.IndexFunc(subtitleGroups, func(group *subtitleGroup) bool { return group.lang == norm })
+			if groupIndex == -1 {
+				groupIndex = len(subtitleGroups)
+				subtitleGroups = append(subtitleGroups, &subtitleGroup{lang: norm})
+			}
+			group := subtitleGroups[groupIndex]
 			if t.Properties.ForcedTrack || forcedFiles[input] {
 				group.forced = append(group.forced, entry)
 			} else {
@@ -325,20 +333,13 @@ func computeMergeOptions(
 		}
 	}
 
-	// Final desired order: non-subtitle tracks, then subtitle groups by language
-	// (French, English, other). Within each language group: forced tracks first, then full.
-	finalOrder := append([]string{}, nonSubtitle...)
-	finalOrder = append(finalOrder, frenchSubs.forced...)
-	finalOrder = append(finalOrder, frenchSubs.full...)
-	finalOrder = append(finalOrder, englishSubs.forced...)
-	finalOrder = append(finalOrder, englishSubs.full...)
-	// FIXME: other subtitles are currently all lumped together with no guaranteed order, which could lead to issues if
-	// there are multiple "other" subtitle tracks. A more robust solution would be to preserve the original order of
-	// "other" subtitle tracks while still grouping them after French and English. This would require a more complex data
-	// structure to hold "other" subtitle tracks while still allowing us to place them after the French and English groups
-	// in the final order.
-	finalOrder = append(finalOrder, otherSubs.forced...)
-	finalOrder = append(finalOrder, otherSubs.full...)
+	// Final desired order: non-subtitle tracks, then subtitle groups by language: French, English, then the others
+	// in their original order. Within each language group: forced tracks first, then full.
+	finalOrder := slices.Clone(nonSubtitle)
+	for _, group := range subtitleGroups {
+		finalOrder = append(finalOrder, group.forced...)
+		finalOrder = append(finalOrder, group.full...)
+	}
 
 	if len(finalOrder) > 0 {
 		options = append(options, "--track-order", strings.Join(finalOrder, ","))

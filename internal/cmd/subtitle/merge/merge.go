@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -54,6 +56,10 @@ func New() *cobra.Command {
 			selectedDir := "."
 			if len(args) > 0 {
 				selectedDir = args[0]
+			}
+
+			if cleanFirst && !strings.EqualFold(strings.TrimPrefix(subtitleExtension, "."), util.AcceptedSubtitleExtension) {
+				return fmt.Errorf("--clean only supports %s subtitles", util.AcceptedSubtitleExtension)
 			}
 
 			return fsutil.InitializeWorkingDir(selectedDir)
@@ -111,7 +117,7 @@ func New() *cobra.Command {
 	cmd.Flags().BoolVarP(&delete, "delete", "d", false, "delete original files")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
 	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
-	cmd.Flags().StringArrayVarP(&subtitleLanguages, "language", "l", []string{"eng", "fre"}, "language tracks to merge")
+	cmd.Flags().StringArrayVarP(&subtitleLanguages, "language", "l", nil, "language tracks to merge (default all)")
 	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")
 	cmd.Flags().StringArrayVarP(&videoExtensions, "video-ext", "e", util.AcceptedVideoExtensions, "filter video files by extension")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
@@ -138,7 +144,8 @@ func print(w io.Writer, files []*media.File) {
 		lw.AppendItem(file.Name())
 
 		lw.Indent()
-		for lang, subs := range file.Subtitles() {
+		subtitles := selectedSubtitles(file)
+		for _, lang := range slices.Sorted(maps.Keys(subtitles)) {
 			flag := util.ToLanguageFlag(lang)
 			prefix := ""
 			if flag != "" {
@@ -146,7 +153,7 @@ func print(w io.Writer, files []*media.File) {
 			} else {
 				prefix = strings.ToUpper(lang[0:2])
 			}
-			for _, sub := range subs {
+			for _, sub := range subtitles[lang] {
 				lw.AppendItem(fmt.Sprintf("%s  %s", prefix, sub.Name))
 			}
 		}
@@ -164,7 +171,7 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 	allFileNames := lo.Map(files, func(file *media.File, _ int) string { return file.Basename() })
 	if cleanFirst {
 		for _, file := range files {
-			names := subtitleFileNames(file.Subtitles())
+			names := subtitleFileNames(selectedSubtitles(file))
 			totalTrackers += len(names)
 			allFileNames = append(allFileNames, names...)
 		}
@@ -177,7 +184,7 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 			eg.Go(func() error {
 				// Clean each subtitle sequentially, then merge.
 				if cleanFirst {
-					for _, subtitleName := range subtitleFileNames(file.Subtitles()) {
+					for _, subtitleName := range subtitleFileNames(selectedSubtitles(file)) {
 						paddingLength := padder.PaddingLength(subtitleName, 1)
 						tracker := &progress.Tracker{
 							DeferStart: true,
@@ -206,7 +213,7 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 				pw.AppendTracker(tracker)
 
 				m := merger.
-					New(file, keepOriginal).
+					New(file, selectedSubtitles(file), keepOriginal).
 					SetOutput(w).
 					SetTracker(tracker)
 				return m.Run(ctx)
@@ -215,11 +222,16 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 	})
 }
 
+// selectedSubtitles returns the subtitles of given file that match the --language and --sub-ext flags.
+func selectedSubtitles(file *media.File) map[string][]media.Subtitle {
+	return file.SubtitlesWithExtension(subtitleExtension, subtitleLanguages...)
+}
+
 // subtitleFileNames extracts all filenames from a Subtitles map.
 func subtitleFileNames(subtitles map[string][]media.Subtitle) []string {
 	var names []string
-	for _, subs := range subtitles {
-		for _, sub := range subs {
+	for _, lang := range slices.Sorted(maps.Keys(subtitles)) {
+		for _, sub := range subtitles[lang] {
 			names = append(names, sub.Name)
 		}
 	}

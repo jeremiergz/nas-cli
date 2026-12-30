@@ -120,8 +120,9 @@ func (f *file) Subtitles(languages ...string) map[string][]Subtitle {
 }
 
 // SubtitlesWithExtension returns matching subtitle files with the given extension.
-func (f *file) SubtitlesWithExtension(extension string) map[string][]Subtitle {
-	return f.subtitlesWithExtension(extension)
+// If languages are given, subtitles in other languages are left out.
+func (f *file) SubtitlesWithExtension(extension string, languages ...string) map[string][]Subtitle {
+	return f.subtitlesWithExtension(extension, languages...)
 }
 
 func (f *file) subtitlesWithExtension(extension string, languages ...string) map[string][]Subtitle {

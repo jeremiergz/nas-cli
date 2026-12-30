@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -50,7 +51,7 @@ func Test_Run_Merges_Subtitles_From_Video_Directory(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, files, 1)
 
-	p := New(files[0], false).(*process)
+	p := New(files[0], files[0].Subtitles(), false).(*process)
 	p.SetTracker(&progress.Tracker{Message: "test", Total: 100})
 
 	require.NoError(t, p.Run(context.Background()))
@@ -83,7 +84,7 @@ exit 1
 	require.NoError(t, err)
 	require.Len(t, files, 1)
 
-	p := New(files[0], false).(*process)
+	p := New(files[0], files[0].Subtitles(), false).(*process)
 	p.SetTracker(&progress.Tracker{Message: "test", Total: 100})
 
 	assert.Error(t, p.Run(context.Background()))
@@ -92,4 +93,39 @@ exit 1
 	assert.FileExists(t, subtitlePath)
 	assert.NoFileExists(t, filepath.Join(dir, "_Movie (2001).mkv.bak"))
 	assert.NoFileExists(t, filepath.Join(dir, "_Movie (2001).eng.srt.bak"))
+}
+
+func Test_ComputeMergeOptions_Orders_Subtitles_By_Language(t *testing.T) {
+	// Subtitle files hold a single track. The video holds a German and a Spanish subtitle track.
+	installFakeMKVMerge(t, `#!/bin/sh
+for input in "$@"; do :; done
+case "$input" in
+  *.srt.bak) echo '{"tracks":[{"codec":"SubRip/SRT","id":0,"type":"subtitles","properties":{}}]}' ;;
+  *) echo '{"tracks":[{"codec":"HEVC","id":0,"type":"video","properties":{}},{"codec":"SubRip/SRT","id":1,"type":"subtitles","properties":{"language":"spa"}},{"codec":"SubRip/SRT","id":2,"type":"subtitles","properties":{"language":"ger"}}]}' ;;
+esac
+`)
+
+	subtitles := map[string][]media.Subtitle{
+		"eng": {{Name: "m.eng.srt"}},
+		"fre": {{Name: "m.fre.srt"}, {Name: "m.fre.forced.srt", Kind: media.SubtitleKindForced}},
+		"ita": {{Name: "m.ita.srt"}},
+		"spa": {{Name: "m.spa.forced.srt", Kind: media.SubtitleKindForced}},
+	}
+
+	for range 10 {
+		dir := t.TempDir()
+		for _, subs := range subtitles {
+			for _, sub := range subs {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, sub.Name), nil, 0o600))
+			}
+		}
+
+		options, _, _, err := computeMergeOptions(t.Context(), filepath.Join(dir, "m.mkv"), filepath.Join(dir, "_m.mkv.bak"), nil, subtitles)
+		require.NoError(t, err)
+
+		index := slices.Index(options, "--track-order")
+		require.GreaterOrEqual(t, index, 0)
+		// Inputs: 0 eng, 1 fre, 2 fre forced, 3 ita, 4 spa forced, 5 video.
+		assert.Equal(t, "5:0,2:0,1:0,0:0,3:0,4:0,5:1,5:2", options[index+1])
+	}
 }

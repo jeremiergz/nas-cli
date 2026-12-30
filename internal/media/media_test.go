@@ -197,6 +197,10 @@ func TestFileSubtitlesWithExtension(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if filtered := video.SubtitlesWithExtension("ass", "zzz"); len(filtered) != 0 {
+		t.Errorf("SubtitlesWithExtension() with another language = %+v, want none", filtered)
+	}
+
 	got := video.SubtitlesWithExtension("ass")
 	want := map[string][]Subtitle{
 		"fre": {{Kind: SubtitleKindFull, Name: "movie.fre.ass"}},
