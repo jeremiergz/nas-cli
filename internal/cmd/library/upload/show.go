@@ -15,7 +15,6 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/media"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 var (
@@ -30,13 +29,6 @@ func newAnimeCmd() *cobra.Command {
 		Short:   animeDesc,
 		Long:    animeDesc + ".",
 		Args:    cobra.MaximumNArgs(0),
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PreRunE\n", cmd.CommandPath())
-			}
-
-			return nil
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processShows(cmd.Context(), cmd.OutOrStdout(), media.KindAnime)
 			if err != nil {
@@ -60,13 +52,6 @@ func newTVShowCmd() *cobra.Command {
 		Short:   tvShowDesc,
 		Long:    tvShowDesc + ".",
 		Args:    cobra.MinimumNArgs(0),
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PreRunE\n", cmd.CommandPath())
-			}
-
-			return nil
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processShows(cmd.Context(), cmd.OutOrStdout(), media.KindTVShow)
 			if err != nil {

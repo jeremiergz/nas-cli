@@ -47,41 +47,32 @@ var (
 )
 
 func New() *cobra.Command {
-	var cmd *cobra.Command
-	cmd = &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "upload",
 		Aliases: []string{"up"},
 		Short:   uploadDesc,
 		Long:    uploadDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
-		PersistentPreRunE: func(calledCmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(calledCmd.OutOrStdout(), "%s PersistentPreRunE\n", calledCmd.CommandPath())
-			}
-
-			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
-			if err != nil {
-				return err
-			}
-
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			requiredCommands := []string{
 				cmdutil.CommandExifTool,
 				cmdutil.CommandRsync,
 			}
 			for _, command := range requiredCommands {
-				_, err = exec.LookPath(command)
+				_, err := exec.LookPath(command)
 				if err != nil {
 					return fmt.Errorf("command not found: %s", command)
 				}
 			}
 
-			if calledCmd.Name() == "upload" {
+			if cmd.Name() == "upload" {
+				var err error
 				selectedCommand, err = prompt.SelectMediaType("movies", "tvshows", "animes")
 				if err != nil {
 					return err
 				}
 			} else {
-				selectedCommand = calledCmd.Name()
+				selectedCommand = cmd.Name()
 			}
 
 			selectedDir := "."
@@ -89,7 +80,7 @@ func New() *cobra.Command {
 				selectedDir = args[0]
 			}
 
-			err = fsutil.InitializeWorkingDir(selectedDir)
+			err := fsutil.InitializeWorkingDir(selectedDir)
 			if err != nil {
 				return err
 			}

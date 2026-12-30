@@ -47,10 +47,6 @@ func New() *cobra.Command {
 		Long:    extractDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PreRunE\n", cmd.CommandPath())
-			}
-
 			for _, c := range []string{cmdutil.CommandFFmpeg, cmdutil.CommandMKVMerge} {
 				if _, err := exec.LookPath(c); err != nil {
 					return fmt.Errorf("command not found: %s", c)

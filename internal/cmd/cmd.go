@@ -19,11 +19,24 @@ var (
 	desc = "CLI application for managing my NAS"
 )
 
+func init() {
+	// Run the hooks of every parent command, from the root to the called command.
+	cobra.EnableTraverseRunHooks = true
+}
+
 func New() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   config.AppName,
 		Short: desc,
 		Long:  desc + ".",
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			// Arguments are valid from here on, so errors no longer come from a misuse of the command.
+			cmd.SilenceUsage = true
+
+			if cmdutil.DebugMode {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRun\n", cmd.CommandPath())
+			}
+		},
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
 			if cmdutil.DebugMode {
 				out := cmd.OutOrStdout()

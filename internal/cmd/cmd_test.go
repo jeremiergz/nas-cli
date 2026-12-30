@@ -21,6 +21,8 @@ func Test_Initializes_Ownership_For(t *testing.T) {
 		"file format",
 		"file format movies",
 		"file format shows",
+		"library list",
+		"library list movies",
 		"library match",
 		"library match movies",
 		"library missing",
@@ -43,6 +45,32 @@ func Test_Initializes_Ownership_For(t *testing.T) {
 			err := rootCmd.ExecuteContext(t.Context())
 
 			assert.ErrorContains(t, err, "ownership must be expressed as")
+		})
+	}
+}
+
+func Test_Usage_Is_Only_Printed_For_Invalid_Arguments(t *testing.T) {
+	tests := map[string]struct {
+		args      []string
+		wantUsage bool
+	}{
+		"unknown flag":  {args: []string{"file", "clean", "--unknown"}, wantUsage: true},
+		"runtime error": {args: []string{"file", "clean", "--owner", "!"}, wantUsage: false},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			out := new(strings.Builder)
+			rootCmd := cmd.New()
+			rootCmd.AddCommand(file.New())
+			rootCmd.SetOut(out)
+			rootCmd.SetErr(out)
+			rootCmd.SetArgs(tt.args)
+
+			err := rootCmd.ExecuteContext(t.Context())
+
+			assert.Error(t, err)
+			assert.Equal(t, tt.wantUsage, strings.Contains(out.String(), "Usage:"))
 		})
 	}
 }

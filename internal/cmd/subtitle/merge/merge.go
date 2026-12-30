@@ -46,16 +46,7 @@ func New() *cobra.Command {
 		Long:    mergeDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRunE\n", cmd.CommandPath())
-			}
-
-			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
-			if err != nil {
-				return err
-			}
-
-			_, err = exec.LookPath(cmdutil.CommandMKVMerge)
+			_, err := exec.LookPath(cmdutil.CommandMKVMerge)
 			if err != nil {
 				return fmt.Errorf("command not found: %s", cmdutil.CommandMKVMerge)
 			}

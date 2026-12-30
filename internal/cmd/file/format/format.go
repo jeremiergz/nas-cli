@@ -7,7 +7,6 @@ import (
 
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -19,29 +18,19 @@ var (
 )
 
 func New() *cobra.Command {
-	var cmd *cobra.Command
-	cmd = &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "format",
 		Aliases: []string{"fmt"},
 		Short:   formatDesc,
 		Long:    formatDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
-		PersistentPreRunE: func(calledCmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(calledCmd.OutOrStdout(), "%s PersistentPreRunE\n", calledCmd.CommandPath())
-			}
-
-			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
-			if err != nil {
-				return err
-			}
-
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			selectedDir := "."
 			if len(args) > 0 {
 				selectedDir = args[0]
 			}
 
-			err = fsutil.InitializeWorkingDir(selectedDir)
+			err := fsutil.InitializeWorkingDir(selectedDir)
 			if err != nil {
 				return err
 			}

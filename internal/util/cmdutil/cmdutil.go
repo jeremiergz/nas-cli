@@ -56,26 +56,6 @@ func AddOutputFlag(cmd *cobra.Command) {
 	})
 }
 
-// Runs ParentPersistentPreRun if defined.
-func CallParentPersistentPreRun(cmd *cobra.Command, args []string) {
-	if parent := cmd.Parent(); parent != nil {
-		if parent.PersistentPreRun != nil {
-			parent.PersistentPreRun(parent, args)
-		}
-	}
-}
-
-// Runs ParentPersistentPreRunE if defined.
-func CallParentPersistentPreRunE(cmd *cobra.Command, args []string) error {
-	if parent := cmd.Parent(); parent != nil {
-		if parent.PersistentPreRunE != nil {
-			return parent.PersistentPreRunE(parent, args)
-		}
-	}
-
-	return nil
-}
-
 func NewListWriter() list.Writer {
 	lw := list.NewWriter()
 	lw.SetStyle(list.StyleConnectedLight)

@@ -13,7 +13,6 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 var (
@@ -28,13 +27,6 @@ func newMovieCmd() *cobra.Command {
 		Short:   movieDesc,
 		Long:    movieDesc + ".",
 		Args:    cobra.MaximumNArgs(0),
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PreRunE\n", cmd.CommandPath())
-			}
-
-			return nil
-		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processMovies(cmd.Context(), cmd.OutOrStdout())
 			if err != nil {

@@ -49,16 +49,7 @@ func New() *cobra.Command {
 		Long:    cleanDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRunE\n", cmd.CommandPath())
-			}
-
-			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
-			if err != nil {
-				return err
-			}
-
-			_, err = exec.LookPath(cmdutil.CommandMKVPropEdit)
+			_, err := exec.LookPath(cmdutil.CommandMKVPropEdit)
 			if err != nil {
 				return fmt.Errorf("command not found: %s", cmdutil.CommandMKVPropEdit)
 			}

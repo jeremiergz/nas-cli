@@ -7,7 +7,6 @@ import (
 
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 var (
@@ -15,24 +14,14 @@ var (
 )
 
 func New() *cobra.Command {
-	var cmd *cobra.Command
-	cmd = &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "match",
 		Aliases: []string{"mt"},
 		Short:   matchDesc,
 		Long:    matchDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
-		PersistentPreRunE: func(calledCmd *cobra.Command, args []string) error {
-			if cmdutil.DebugMode {
-				fmt.Fprintf(calledCmd.OutOrStdout(), "%s PersistentPreRunE\n", calledCmd.CommandPath())
-			}
-
-			err := cmdutil.CallParentPersistentPreRunE(cmd, args)
-			if err != nil {
-				return err
-			}
-
-			err = svc.SFTP.Connect()
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			err := svc.SFTP.Connect()
 			if err != nil {
 				return fmt.Errorf("failed to connect to SFTP server: %w", err)
 			}
