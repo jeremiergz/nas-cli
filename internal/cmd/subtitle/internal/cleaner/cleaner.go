@@ -2,13 +2,13 @@ package cleaner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
-	"sync"
 
 	"github.com/asticode/go-astisub"
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -85,11 +85,16 @@ func (p *process) Run(ctx context.Context) error {
 	}
 
 	if !p.keepOriginal {
-		wg := sync.WaitGroup{}
+		var errs []error
 		for _, backupFile := range backups {
-			wg.Go(func() { os.Remove(backupFile.currentPath) })
+			if err := os.Remove(backupFile.currentPath); err != nil {
+				errs = append(errs, err)
+			}
 		}
-		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			p.tracker.MarkAsErrored()
+			return fmt.Errorf("failed to remove backups: %w", err)
+		}
 	}
 
 	p.tracker.MarkAsDone()

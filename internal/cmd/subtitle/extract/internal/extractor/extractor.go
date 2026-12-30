@@ -17,6 +17,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -124,8 +125,10 @@ func (p *process) Run(ctx context.Context) error {
 			return fmt.Errorf("failed to extract %s subtitle from %s: %w", stream.Lang, p.inputFile, err)
 		}
 
-		os.Chown(outPath, config.UID, config.GID)
-		os.Chmod(outPath, config.FileMode)
+		if err := fsutil.SetOwnerAndMode(outPath, config.UID, config.GID, config.FileMode); err != nil {
+			p.tracker.MarkAsErrored()
+			return err
+		}
 
 		p.tracker.SetValue(int64((i + 1) * 100 / len(p.streams)))
 	}

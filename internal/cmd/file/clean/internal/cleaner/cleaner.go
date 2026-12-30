@@ -22,6 +22,7 @@ import (
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -145,8 +146,9 @@ func (p *process) convertToMKV(ctx context.Context) error {
 		)
 	}
 
-	os.Chown(newFilePath, config.UID, config.GID)
-	os.Chmod(newFilePath, config.FileMode)
+	if err := fsutil.SetOwnerAndMode(newFilePath, config.UID, config.GID, config.FileMode); err != nil {
+		return err
+	}
 
 	if p.keepOriginal {
 		backupFilePath := filepath.Join(
@@ -155,9 +157,13 @@ func (p *process) convertToMKV(ctx context.Context) error {
 				filepath.Base(originalFilePath),
 			),
 		)
-		os.Rename(originalFilePath, backupFilePath)
+		if err := os.Rename(originalFilePath, backupFilePath); err != nil {
+			return fmt.Errorf("failed to back up original file: %w", err)
+		}
 	} else {
-		os.Remove(originalFilePath)
+		if err := os.Remove(originalFilePath); err != nil {
+			return fmt.Errorf("failed to remove original file: %w", err)
+		}
 	}
 
 	p.file.SetFilePath(newFilePath)
@@ -217,7 +223,7 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 	merge.Stderr = bufErr
 
 	if err := merge.Run(); err != nil {
-		os.Remove(tmpFilePath)
+		_ = os.Remove(tmpFilePath)
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to remove PGS tracks: %w", err),
 			bufOut.String(),
@@ -225,8 +231,9 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 		)
 	}
 
-	os.Chown(tmpFilePath, config.UID, config.GID)
-	os.Chmod(tmpFilePath, config.FileMode)
+	if err := fsutil.SetOwnerAndMode(tmpFilePath, config.UID, config.GID, config.FileMode); err != nil {
+		return err
+	}
 
 	// Renaming over the original replaces it in one step, so the original is never lost if this fails.
 	if err := os.Rename(tmpFilePath, originalFilePath); err != nil {

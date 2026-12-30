@@ -20,6 +20,7 @@ import (
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -120,8 +121,10 @@ func (p *process) Run(ctx context.Context) error {
 		)
 	}
 
-	os.Chown(outFilePath, config.UID, config.GID)
-	os.Chmod(outFilePath, config.FileMode)
+	if err := fsutil.SetOwnerAndMode(outFilePath, config.UID, config.GID, config.FileMode); err != nil {
+		p.tracker.MarkAsErrored()
+		return err
+	}
 
 	p.tracker.MarkAsDone()
 	return nil

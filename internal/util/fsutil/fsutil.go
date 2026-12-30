@@ -2,6 +2,7 @@ package fsutil
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -61,4 +62,15 @@ func List(wd string, extensions []string, regExp *regexp.Regexp, recursive bool)
 	}
 
 	return fileList, nil
+}
+
+// SetOwnerAndMode changes the owner of path to uid and gid, then sets its permissions to mode.
+func SetOwnerAndMode(path string, uid, gid int, mode fs.FileMode) error {
+	if err := os.Chown(path, uid, gid); err != nil {
+		return fmt.Errorf("could not set owner of %s: %w", path, err)
+	}
+	if err := os.Chmod(path, mode); err != nil {
+		return fmt.Errorf("could not set permissions of %s: %w", path, err)
+	}
+	return nil
 }

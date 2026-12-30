@@ -194,9 +194,15 @@ func (p *process) Run(ctx context.Context) error {
 
 	if !p.keepOriginal {
 		for _, imageFile := range p.imageFiles {
-			os.Remove(imageFile.FilePath)
+			if err := os.Remove(imageFile.FilePath); err != nil {
+				p.tracker.MarkAsErrored()
+				return fmt.Errorf("failed to remove local image file: %w", err)
+			}
 		}
-		os.Remove(p.file.FilePath())
+		if err := os.Remove(p.file.FilePath()); err != nil {
+			p.tracker.MarkAsErrored()
+			return fmt.Errorf("failed to remove local file: %w", err)
+		}
 	}
 
 	p.tracker.MarkAsDone()

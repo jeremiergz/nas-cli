@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -23,6 +22,7 @@ import (
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -114,19 +114,16 @@ func (p *process) Run(ctx context.Context) error {
 		)
 	}
 
-	os.Chown(p.file.FilePath(), config.UID, config.GID)
-	os.Chmod(p.file.FilePath(), config.FileMode)
+	if err := fsutil.SetOwnerAndMode(p.file.FilePath(), config.UID, config.GID, config.FileMode); err != nil {
+		p.tracker.MarkAsErrored()
+		return err
+	}
 
 	if !p.keepOriginal {
-		wg := sync.WaitGroup{}
-		for _, backupFile := range backups {
-			wg.Add(1)
-			go func(b backup) {
-				defer wg.Done()
-				os.Remove(b.currentPath)
-			}(backupFile)
+		if err := removeBackups(backups); err != nil {
+			p.tracker.MarkAsErrored()
+			return err
 		}
-		wg.Wait()
 	}
 
 	if removedPGS > 0 {
@@ -154,6 +151,17 @@ func restoreBackups(backups []backup) error {
 	for _, b := range backups {
 		if err := os.Rename(b.currentPath, b.originalPath); err != nil {
 			errs = append(errs, fmt.Errorf("failed to restore %s: %w", b.originalPath, err))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// removeBackups deletes the backed-up files once the merge has succeeded.
+func removeBackups(backups []backup) error {
+	var errs []error
+	for _, b := range backups {
+		if err := os.Remove(b.currentPath); err != nil {
+			errs = append(errs, fmt.Errorf("failed to remove backup %s: %w", b.currentPath, err))
 		}
 	}
 	return errors.Join(errs...)

@@ -14,6 +14,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -87,8 +88,9 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 			return fmt.Errorf("could not rename %s to %s: %w", currentPath, newPath, err)
 		}
 
-		os.Chown(newPath, owner, group)
-		os.Chmod(newPath, config.FileMode)
+		if err := fsutil.SetOwnerAndMode(newPath, owner, group, config.FileMode); err != nil {
+			return err
+		}
 
 		pterm.Success.Println(m.FullName())
 	}

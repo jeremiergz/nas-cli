@@ -63,3 +63,21 @@ func Test_List_Reports_Unreadable_Directories(t *testing.T) {
 
 	assert.Error(t, err)
 }
+
+func Test_SetOwnerAndMode_Sets_Permissions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file.mkv")
+	require.NoError(t, os.WriteFile(path, []byte("x"), 0o600))
+	current := os.Getuid()
+
+	require.NoError(t, SetOwnerAndMode(path, current, os.Getgid(), 0o644))
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o644), info.Mode().Perm())
+}
+
+func Test_SetOwnerAndMode_Reports_Missing_Files(t *testing.T) {
+	err := SetOwnerAndMode(filepath.Join(t.TempDir(), "missing.mkv"), os.Getuid(), os.Getgid(), 0o644)
+
+	assert.ErrorContains(t, err, "could not set owner of")
+}
