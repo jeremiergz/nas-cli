@@ -99,7 +99,7 @@ func New() *cobra.Command {
 				true,
 			)
 			if err != nil {
-				return nil
+				return err
 			}
 			if !shouldProcess {
 				return nil

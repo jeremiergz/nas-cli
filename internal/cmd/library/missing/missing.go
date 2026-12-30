@@ -11,12 +11,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/plex"
 	"github.com/jeremiergz/nas-cli/internal/service/tmdb"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
@@ -194,15 +194,9 @@ func collectMissing(results []showMissing, hasMissing []bool) ([]showMissing, in
 }
 
 func selectLibraryKind(out io.Writer) (string, error) {
-	selectedKind, err := pterm.DefaultInteractiveSelect.
-		WithDefaultText("Select media type").
-		WithOptions([]string{"tvshows", "animes"}).
-		Show()
+	selectedKind, err := prompt.SelectMediaType("tvshows", "animes")
 	if err != nil {
-		return "", fmt.Errorf("could not select media type: %w", err)
-	}
-	if selectedKind != "tvshows" && selectedKind != "animes" {
-		return "", fmt.Errorf("no media type selected")
+		return "", err
 	}
 	fmt.Fprintln(out)
 	return selectedKind, nil

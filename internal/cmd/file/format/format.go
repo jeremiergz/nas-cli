@@ -3,9 +3,9 @@ package format
 import (
 	"fmt"
 
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
@@ -51,17 +51,9 @@ func New() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 
-			options := []string{
-				"movies",
-				"shows",
-			}
-
-			selectedOption, selectErr := pterm.DefaultInteractiveSelect.
-				WithDefaultText("Select media type").
-				WithOptions(options).
-				Show()
-			if selectErr != nil {
-				return fmt.Errorf("failed to select media type: %w", selectErr)
+			selectedOption, err := prompt.SelectMediaType("movies", "shows")
+			if err != nil {
+				return err
 			}
 
 			var subCmd *cobra.Command
@@ -77,7 +69,7 @@ func New() *cobra.Command {
 
 			fmt.Fprintln(out)
 
-			err := subCmd.RunE(cmd, args)
+			err = subCmd.RunE(cmd, args)
 			if err != nil {
 				return err
 			}

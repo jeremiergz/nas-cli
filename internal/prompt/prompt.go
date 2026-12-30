@@ -1,10 +1,14 @@
 package prompt
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/pterm/pterm"
 )
+
+// ErrInterrupted is returned when the user leaves a prompt with ^C.
+var ErrInterrupted = errors.New("interrupted")
 
 // Abstracts interactive prompting so that process functions can be tested without a TTY.
 type Prompter interface {
@@ -19,7 +23,27 @@ type Prompter interface {
 	Input(label, defaultValue string) (string, error)
 }
 
-// Uses promptui for real terminal interaction.
+// SelectMediaType asks the user to pick one of the given media types.
+// It returns [ErrInterrupted] on ^C so that callers can clean up, unlike pterm which exits the process.
+func SelectMediaType(options ...string) (string, error) {
+	isInterrupted := false
+	selected, err := pterm.DefaultInteractiveSelect.
+		WithDefaultText("Select media type").
+		WithOptions(options).
+		WithOnInterruptFunc(func() {
+			isInterrupted = true
+		}).
+		Show()
+	if isInterrupted {
+		return "", ErrInterrupted
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to select media type: %w", err)
+	}
+	return selected, nil
+}
+
+// Uses pterm for real terminal interaction.
 type InteractivePrompter struct{}
 
 // Returns a Prompter that interacts with the user via the terminal.
@@ -39,7 +63,7 @@ func (p *InteractivePrompter) Confirm(label string, defaultValue bool) (bool, er
 		Show()
 	if isInterrupted {
 		pterm.Println()
-		return false, fmt.Errorf("interrupted")
+		return false, ErrInterrupted
 	}
 	if err != nil {
 		return false, fmt.Errorf("failed to handle confirm: %w", err)
@@ -60,7 +84,7 @@ func (p *InteractivePrompter) Input(label, defaultValue string) (string, error) 
 		}).
 		Show()
 	if isInterrupted {
-		return "", fmt.Errorf("interrupted")
+		return "", ErrInterrupted
 	}
 	if err != nil {
 		return "", fmt.Errorf("failed to handle input: %w", err)

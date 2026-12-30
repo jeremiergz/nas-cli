@@ -67,12 +67,12 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 
 		titleInput, err := p.Input("Name", m.Name())
 		if err != nil {
-			return nil
+			return err
 		}
 
 		yearInput, err := p.Input("Year", strconv.Itoa(m.Year()))
 		if err != nil {
-			return nil
+			return err
 		}
 		yearInt, err := strconv.Atoi(yearInput)
 		if err != nil {

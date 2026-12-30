@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/pkg/sftp"
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
@@ -52,18 +52,9 @@ func New() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 
-			options := []string{
-				"movies",
-				"tvshows",
-				"animes",
-			}
-
-			selectedOption, selectErr := pterm.DefaultInteractiveSelect.
-				WithDefaultText("Select media type").
-				WithOptions(options).
-				Show()
-			if selectErr != nil {
-				return fmt.Errorf("failed to select media type: %w", selectErr)
+			selectedOption, err := prompt.SelectMediaType("movies", "tvshows", "animes")
+			if err != nil {
+				return err
 			}
 
 			var subCmd *cobra.Command

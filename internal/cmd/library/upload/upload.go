@@ -76,18 +76,9 @@ func New() *cobra.Command {
 			}
 
 			if calledCmd.Name() == "upload" {
-				options := []string{
-					"movies",
-					"tvshows",
-					"animes",
-				}
-
-				selectedCommand, err = pterm.DefaultInteractiveSelect.
-					WithDefaultText("Select media type").
-					WithOptions(options).
-					Show()
+				selectedCommand, err = prompt.SelectMediaType("movies", "tvshows", "animes")
 				if err != nil {
-					return fmt.Errorf("failed to select media type: %w", err)
+					return err
 				}
 			} else {
 				selectedCommand = calledCmd.Name()

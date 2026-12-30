@@ -77,7 +77,7 @@ func processShows(_ context.Context, w io.Writer, wd string, shows []*media.Show
 
 		showName, err := p.Input("Name", show.Name())
 		if err != nil {
-			return nil
+			return err
 		}
 		show.SetName(showName)
 

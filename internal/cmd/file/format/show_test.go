@@ -16,6 +16,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -376,14 +377,14 @@ func Test_Show_ProcessShows_With_Name_Input_Interrupt(t *testing.T) {
 	require.NoError(t, err)
 
 	p := &mockPrompter{
-		inputResults: []mockInputResult{{err: fmt.Errorf("interrupted")}},
+		inputResults: []mockInputResult{{err: prompt.ErrInterrupted}},
 	}
 
 	output := new(bytes.Buffer)
 	pterm.SetDefaultOutput(output)
 
 	err = processShows(context.Background(), output, tempDir, shows, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
+	assert.ErrorIs(t, err, prompt.ErrInterrupted)
 	assert.FileExists(t, filepath.Join(tempDir, "test.s01e01.mkv"))
 }
 

@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/library/match/internal/plex"
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -94,6 +95,7 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 		return fmt.Errorf("could not stop spinner: %w", err)
 	}
 
+	p := prompt.NewInteractive()
 	hasMatchedAny := false
 
 	for _, remoteShow := range results {
@@ -109,12 +111,9 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 			continue
 		}
 
-		shouldMatch, confirmErr := pterm.DefaultInteractiveConfirm.
-			WithDefaultText(formatShowTextPrompt(remoteShow, remoteShowDetails.Path)).
-			WithDefaultValue(true).
-			Show()
-		if confirmErr != nil {
-			return fmt.Errorf("failed to confirm match: %w", confirmErr)
+		shouldMatch, err := p.Confirm(formatShowTextPrompt(remoteShow, remoteShowDetails.Path), true)
+		if err != nil {
+			return err
 		}
 		if shouldMatch {
 			if err := plex.WriteShowMatchingFile(remoteShow, remoteShowDetails.Path); err != nil {

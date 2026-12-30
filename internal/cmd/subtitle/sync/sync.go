@@ -123,7 +123,7 @@ func New() *cobra.Command {
 
 			shouldProcess, err := p.Confirm("Process?", true)
 			if err != nil {
-				return nil
+				return err
 			}
 			if !shouldProcess {
 				return nil

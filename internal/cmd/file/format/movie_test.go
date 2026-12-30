@@ -16,6 +16,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -383,7 +384,7 @@ func Test_Movie_ProcessMovies_With_Name_Input_Interrupt(t *testing.T) {
 
 	p := &mockPrompter{
 		inputResults: []mockInputResult{
-			{value: "", err: fmt.Errorf("interrupted")},
+			{value: "", err: prompt.ErrInterrupted},
 		},
 	}
 
@@ -391,7 +392,7 @@ func Test_Movie_ProcessMovies_With_Name_Input_Interrupt(t *testing.T) {
 	pterm.SetDefaultOutput(output)
 
 	err = processMovies(context.Background(), output, tempDir, movies, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
+	assert.ErrorIs(t, err, prompt.ErrInterrupted)
 
 	// File should NOT be renamed since user interrupted at name input.
 	assert.FileExists(t, filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
@@ -407,7 +408,7 @@ func Test_Movie_ProcessMovies_With_Year_Input_Interrupt(t *testing.T) {
 	p := &mockPrompter{
 		inputResults: []mockInputResult{
 			{value: "Random Movie Name"},
-			{value: "", err: fmt.Errorf("interrupted")},
+			{value: "", err: prompt.ErrInterrupted},
 		},
 	}
 
@@ -415,7 +416,7 @@ func Test_Movie_ProcessMovies_With_Year_Input_Interrupt(t *testing.T) {
 	pterm.SetDefaultOutput(output)
 
 	err = processMovies(context.Background(), output, tempDir, movies, os.Getuid(), os.Getgid(), p)
-	assert.NoError(t, err)
+	assert.ErrorIs(t, err, prompt.ErrInterrupted)
 
 	// File should NOT be renamed since user interrupted at year input.
 	assert.FileExists(t, filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
