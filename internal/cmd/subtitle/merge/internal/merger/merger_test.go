@@ -59,3 +59,37 @@ func Test_Run_Merges_Subtitles_From_Video_Directory(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dir, "Show - S01E01.eng.srt"))
 	assert.NoFileExists(t, filepath.Join(dir, "_Show - S01E01.eng.srt.bak"))
 }
+
+func Test_Run_Restores_Files_When_Merge_Fails(t *testing.T) {
+	failingMerge := `#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--identify" ]; then
+    echo '{"tracks":[{"codec":"HEVC","id":0,"type":"video","properties":{}},{"codec":"SubRip/SRT","id":1,"type":"subtitles","properties":{"language":"eng"}}]}'
+    exit 0
+  fi
+done
+echo "merge exploded" >&2
+exit 1
+`
+	installFakeMKVMerge(t, failingMerge)
+
+	dir := t.TempDir()
+	videoPath := filepath.Join(dir, "Movie (2001).mkv")
+	subtitlePath := filepath.Join(dir, "Movie (2001).eng.srt")
+	require.NoError(t, os.WriteFile(videoPath, []byte("video"), 0o644))
+	require.NoError(t, os.WriteFile(subtitlePath, []byte("subs"), 0o644))
+
+	files, err := media.Files(dir, []string{"mkv"}, false)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+
+	p := New(files[0], false).(*process)
+	p.SetTracker(&progress.Tracker{Message: "test", Total: 100})
+
+	assert.Error(t, p.Run(context.Background()))
+
+	assert.FileExists(t, videoPath)
+	assert.FileExists(t, subtitlePath)
+	assert.NoFileExists(t, filepath.Join(dir, "_Movie (2001).mkv.bak"))
+	assert.NoFileExists(t, filepath.Join(dir, "_Movie (2001).eng.srt.bak"))
+}

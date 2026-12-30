@@ -75,18 +75,8 @@ func (p *process) Run(ctx context.Context) error {
 
 	options, backups, removedPGS, err := computeMergeOptions(ctx, p.file.FilePath(), videoFileBackupPath, backups, subtitles)
 	if err != nil {
-		// Restore backups.
-		wg := sync.WaitGroup{}
-		for _, b := range backups {
-			wg.Add(1)
-			go func(b backup) {
-				defer wg.Done()
-				os.Rename(b.currentPath, b.originalPath)
-			}(b)
-		}
-		wg.Wait()
 		p.tracker.MarkAsErrored()
-		return err
+		return errors.Join(err, restoreBackups(backups))
 	}
 	merge := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, options...)
 
@@ -97,7 +87,7 @@ func (p *process) Run(ctx context.Context) error {
 
 	if err = merge.Start(); err != nil {
 		p.tracker.MarkAsErrored()
-		return err
+		return errors.Join(fmt.Errorf("failed to start MKVMerge: %w", err), restoreBackups(backups))
 	}
 
 	refreshInterval := cmdutil.RefreshInterval()
@@ -113,20 +103,14 @@ func (p *process) Run(ctx context.Context) error {
 	}()
 
 	if err = merge.Wait(); err != nil {
-		wg := sync.WaitGroup{}
-		for _, backupFile := range backups {
-			wg.Add(1)
-			go func(b backup) {
-				defer wg.Done()
-				os.Rename(b.currentPath, b.originalPath)
-			}(backupFile)
-		}
-		wg.Wait()
 		p.tracker.MarkAsErrored()
-		return util.ErrorFromStrings(
-			fmt.Errorf("failed to run MKVMerge: %w", err),
-			bufOut.String(),
-			bufErr.String(),
+		return errors.Join(
+			util.ErrorFromStrings(
+				fmt.Errorf("failed to run MKVMerge: %w", err),
+				bufOut.String(),
+				bufErr.String(),
+			),
+			restoreBackups(backups),
 		)
 	}
 
@@ -162,6 +146,17 @@ func (p *process) Run(ctx context.Context) error {
 type subtitleGroup struct {
 	forced []string
 	full   []string
+}
+
+// restoreBackups moves every backed-up file back to its original path.
+func restoreBackups(backups []backup) error {
+	var errs []error
+	for _, b := range backups {
+		if err := os.Rename(b.currentPath, b.originalPath); err != nil {
+			errs = append(errs, fmt.Errorf("failed to restore %s: %w", b.originalPath, err))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Builds mkvmerge options and identifies tracks to compute --track-order.
