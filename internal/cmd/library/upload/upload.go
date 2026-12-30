@@ -279,7 +279,7 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 		fmt.Fprintln(out)
 		shouldProcess, err := p.Confirm("Process?", true)
 		if err != nil {
-			return nil
+			return err
 		}
 		if !shouldProcess {
 			return nil

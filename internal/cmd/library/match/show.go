@@ -109,10 +109,13 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 			continue
 		}
 
-		shouldMatch, _ := pterm.DefaultInteractiveConfirm.
+		shouldMatch, confirmErr := pterm.DefaultInteractiveConfirm.
 			WithDefaultText(formatShowTextPrompt(remoteShow, remoteShowDetails.Path)).
 			WithDefaultValue(true).
 			Show()
+		if confirmErr != nil {
+			return fmt.Errorf("failed to confirm match: %w", confirmErr)
+		}
 		if shouldMatch {
 			if err := plex.WriteShowMatchingFile(remoteShow, remoteShowDetails.Path); err != nil {
 				return fmt.Errorf("could not write matching file for %q: %w", remoteShow.Name, err)
