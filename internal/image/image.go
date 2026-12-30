@@ -130,7 +130,7 @@ func convertImageFileToRequirements(ctx context.Context, src string, kind Kind) 
 	if err != nil {
 		return "", fmt.Errorf("failed to open image file: %w", err)
 	}
-	defer srcFile.Close()
+	defer func() { _ = srcFile.Close() }()
 
 	var decoded image.Image
 	shouldEncode := false
@@ -194,7 +194,7 @@ func convertImageFileToRequirements(ctx context.Context, src string, kind Kind) 
 		if err != nil {
 			return "", fmt.Errorf("failed to create output image file: %w", err)
 		}
-		defer outputFile.Close()
+		defer func() { _ = outputFile.Close() }()
 
 		err = jpeg.Encode(outputFile, decoded, &jpeg.Options{Quality: 90})
 		if err != nil {

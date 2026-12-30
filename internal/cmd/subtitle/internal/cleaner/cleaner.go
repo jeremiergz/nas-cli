@@ -62,7 +62,7 @@ func (p *process) Run(ctx context.Context) error {
 		p.tracker.MarkAsErrored()
 		return err
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	currentSubs, err := astisub.ReadFromSRT(file)
 	if err != nil {

@@ -90,7 +90,7 @@ func processMissing(cmd *cobra.Command, kind string) error {
 	if err != nil {
 		return fmt.Errorf("could not start spinner: %w", err)
 	}
-	defer spinner.Stop()
+	defer func() { _ = spinner.Stop() }()
 
 	var spinnerUpdateMu sync.Mutex
 	var loadedSeries atomic.Int32

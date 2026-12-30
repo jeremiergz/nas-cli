@@ -293,7 +293,7 @@ func Save() error {
 	if err != nil {
 		return fmt.Errorf("could not open file for write: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 
 	if err := file.Chmod(SecretFileMode); err != nil {
 		return fmt.Errorf("could not restrict configuration permissions: %w", err)

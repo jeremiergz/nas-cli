@@ -561,7 +561,7 @@ func TestWriteToSRTFile_CreateError(t *testing.T) {
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatalf("failed to chmod: %v", err)
 	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
 	// Attempt to write - backup file exists but dir isn't writable, so rename in backupSubtitleFile will fail.
 	subs := astisub.NewSubtitles()

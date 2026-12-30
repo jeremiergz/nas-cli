@@ -54,7 +54,7 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 	if err != nil {
 		return fmt.Errorf("could not start spinner: %w", err)
 	}
-	defer spinner.Stop()
+	defer func() { _ = spinner.Stop() }()
 
 	shows, err := plexmatch.FetchPlexShows(ctx, kind)
 	if err != nil {

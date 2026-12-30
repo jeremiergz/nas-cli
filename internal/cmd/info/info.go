@@ -60,7 +60,9 @@ func New() *cobra.Command {
 				var buf bytes.Buffer
 				encoder := yaml.NewEncoder(&buf)
 				encoder.SetIndent(2)
-				encoder.Encode(info)
+				if err := encoder.Encode(info); err != nil {
+					return fmt.Errorf("failed to encode output: %w", err)
+				}
 				toPrint = strings.TrimSpace(buf.String())
 			}
 

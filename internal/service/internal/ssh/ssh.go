@@ -93,7 +93,7 @@ func (s *Service) SendCommands(cmds ...string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open SSH session: %w", err)
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 
 	modes := ssh.TerminalModes{
 		ssh.ECHO:          0,

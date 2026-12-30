@@ -39,7 +39,7 @@ func (s *Service) Connect() error {
 	)
 
 	if err != nil {
-		sshSvc.Disconnect()
+		_ = sshSvc.Disconnect()
 		return err
 	}
 

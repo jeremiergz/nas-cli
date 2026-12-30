@@ -57,7 +57,7 @@ func Test_List_Reports_Unreadable_Directories(t *testing.T) {
 	locked := filepath.Join(dir, "locked")
 	createFiles(t, dir, "locked/a.mkv")
 	require.NoError(t, os.Chmod(locked, 0o000))
-	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 
 	_, err := List(dir, []string{"mkv"}, nil, true)
 

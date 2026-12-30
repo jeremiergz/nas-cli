@@ -337,7 +337,7 @@ func Test_Show_With_Extension_Filter(t *testing.T) {
 func prepareShows(t *testing.T, dir string, files []string) {
 	t.Helper()
 	for _, file := range files {
-		os.Create(filepath.Join(dir, file))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, file), nil, 0o644))
 	}
 }
 
@@ -398,7 +398,7 @@ func Test_Show_ProcessShows_Rename_Error(t *testing.T) {
 	require.NoError(t, err)
 
 	// Remove the file after parsing to trigger rename error.
-	os.Remove(filepath.Join(tempDir, "test.s01e01.mkv"))
+	require.NoError(t, os.Remove(filepath.Join(tempDir, "test.s01e01.mkv")))
 
 	p := &mockPrompter{
 		inputResults: []mockInputResult{{value: "Test"}},

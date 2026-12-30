@@ -306,7 +306,7 @@ func Test_Movie_Rename_Error(t *testing.T) {
 	prepareMovies(t, tempDir, baseFiles)
 
 	// Remove the source file to trigger a rename error.
-	os.Remove(filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
+	require.NoError(t, os.Remove(filepath.Join(tempDir, "Random.Movie.Name.1992.mkv")))
 
 	rootCMD := cmd.New()
 	rootCMD.AddCommand(New())
@@ -454,7 +454,7 @@ func Test_Movie_ProcessMovies_Rename_Error(t *testing.T) {
 	require.NoError(t, err)
 
 	// Remove the file after parsing to trigger rename error.
-	os.Remove(filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
+	require.NoError(t, os.Remove(filepath.Join(tempDir, "Random.Movie.Name.1992.mkv")))
 
 	p := &mockPrompter{
 		inputResults: []mockInputResult{
@@ -474,6 +474,6 @@ func Test_Movie_ProcessMovies_Rename_Error(t *testing.T) {
 func prepareMovies(t *testing.T, dir string, files []string) {
 	t.Helper()
 	for _, file := range files {
-		os.Create(filepath.Join(dir, file))
+		require.NoError(t, os.WriteFile(filepath.Join(dir, file), nil, 0o644))
 	}
 }

@@ -52,7 +52,9 @@ func newListCmd() *cobra.Command {
 				var buf bytes.Buffer
 				encoder := yaml.NewEncoder(&buf)
 				encoder.SetIndent(2)
-				encoder.Encode(viper.AllSettings())
+				if err := encoder.Encode(viper.AllSettings()); err != nil {
+					return fmt.Errorf("failed to encode output: %w", err)
+				}
 				toPrint = strings.TrimSpace(buf.String())
 			}
 

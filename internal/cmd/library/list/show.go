@@ -124,7 +124,7 @@ func processShows(
 	if err != nil {
 		return fmt.Errorf("could not start spinner: %w", err)
 	}
-	defer spinner.Stop()
+	defer func() { _ = spinner.Stop() }()
 
 	shows := []*show{}
 	showsGroupedByFolder := map[string][]*show{}

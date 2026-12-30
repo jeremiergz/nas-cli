@@ -25,10 +25,10 @@ func New() *cobra.Command {
 
 			switch args[0] {
 			case "bash":
-				rootCmd.GenBashCompletion(out)
+				return rootCmd.GenBashCompletion(out)
 
 			case "zsh":
-				rootCmd.GenZshCompletion(out)
+				return rootCmd.GenZshCompletion(out)
 			}
 
 			return nil

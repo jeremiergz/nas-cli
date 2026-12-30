@@ -213,7 +213,7 @@ func (p *process) uploadImageFile(_ context.Context, imageFilePath, targetFilePa
 	if err != nil {
 		return fmt.Errorf("failed to open image file: %w", err)
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 
 	dst, err := svc.SFTP.Client.OpenFile(targetFilePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC)
 	if err != nil {

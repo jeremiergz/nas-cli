@@ -27,7 +27,7 @@ func Test_Outputs_The_Correct_Version(t *testing.T) {
 		rootCMD.SetOut(output)
 		rootCMD.SetErr(output)
 		rootCMD.SetArgs([]string{"version"})
-		rootCMD.Execute()
+		assert.NoError(t, rootCMD.Execute())
 
 		expected := fmt.Sprintf("%s %s\n", rootCMD.Name(), test)
 

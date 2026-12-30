@@ -65,7 +65,7 @@ func run() int {
 	}()
 
 	// Runs on every exit path, including failed commands, so connections are always closed.
-	defer svc.SFTP.Disconnect()
+	defer func() { _ = svc.SFTP.Disconnect() }()
 
 	pterm.SetDefaultOutput(rootCmd.OutOrStdout())
 

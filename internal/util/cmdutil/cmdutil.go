@@ -51,7 +51,7 @@ type Command[T ~string] interface {
 // Adds --output to given command.
 func AddOutputFlag(cmd *cobra.Command) {
 	cmd.Flags().StringVarP(&OutputFormat, "output", "o", "text", "select output format")
-	cmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	_ = cmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return OutputFormats, cobra.ShellCompDirectiveDefault
 	})
 }

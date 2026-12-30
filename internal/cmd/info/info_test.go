@@ -53,8 +53,6 @@ func Test_Outputs_Information_As_YAML(t *testing.T) {
 }
 
 func Test_Fails_When(t *testing.T) {
-	testInfoOutput(t, "unknown")
-
 	output, err := testInfoOutput(t, "unknown")
 
 	assert.Error(t, err)

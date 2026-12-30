@@ -40,7 +40,7 @@ func newMovieCmd() *cobra.Command {
 	// Must be set before VarP, which records the current value as the default.
 	flagSortBy = SortByYear
 	cmd.Flags().VarP(&flagSortBy, "sort-by", "s", "sort results by: year|name")
-	cmd.RegisterFlagCompletionFunc("sort-by", sortByCompletion)
+	_ = cmd.RegisterFlagCompletionFunc("sort-by", sortByCompletion)
 
 	return cmd
 }
