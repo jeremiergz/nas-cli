@@ -303,7 +303,10 @@ func listShowsWithParser(
 	recursive bool,
 	parser func(basename string) (name string, seasonNumber, episodeNumber int, extension string, err error),
 ) ([]*Show, error) {
-	toProcess := fsutil.List(wd, extensions, nil, recursive)
+	toProcess, err := fsutil.List(wd, extensions, nil, recursive)
+	if err != nil {
+		return nil, err
+	}
 	shows := []*Show{}
 	for _, path := range toProcess {
 		basename := filepath.Base(path)

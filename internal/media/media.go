@@ -203,7 +203,10 @@ type File struct {
 //
 // Result can be filtered by extensions.
 func Files(wd string, extensions []string, recursive bool) ([]*File, error) {
-	toProcess := fsutil.List(wd, extensions, nil, recursive)
+	toProcess, err := fsutil.List(wd, extensions, nil, recursive)
+	if err != nil {
+		return nil, err
+	}
 	files := []*File{}
 	for _, path := range toProcess {
 		basename := filepath.Base(path)

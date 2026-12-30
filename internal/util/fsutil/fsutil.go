@@ -22,33 +22,43 @@ func InitializeWorkingDir(path string) error {
 	return nil
 }
 
-// Lists files in directory with filter on extensions and regular expression.
-func List(wd string, extensions []string, regExp *regexp.Regexp, recursive bool) []string {
+// List returns the files under wd whose extension is in extensions and whose name does not match regExp.
+// Paths are relative to wd. Subdirectories are only visited when recursive is true.
+// Any directory that cannot be read is reported as an error instead of being skipped silently.
+func List(wd string, extensions []string, regExp *regexp.Regexp, recursive bool) ([]string, error) {
 	fileList := []string{}
-	filepath.WalkDir(wd, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || path == wd {
+	err := filepath.WalkDir(wd, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == wd {
 			return nil
 		}
-
-		relPath, _ := filepath.Rel(wd, path)
-		if !recursive && strings.Contains(relPath, string(filepath.Separator)) {
-			return filepath.SkipDir
-		}
-
-		ext := strings.Replace(filepath.Ext(path), ".", "", 1)
-		isValidExt := slices.Contains(extensions, ext)
-		if !isValidExt {
-			return nil
-		}
-
-		if !entry.IsDir() {
-			if regExp == nil || !regExp.Match([]byte(entry.Name())) {
-				fileList = append(fileList, relPath)
+		if entry.IsDir() {
+			if !recursive {
+				return filepath.SkipDir
 			}
+			return nil
 		}
 
+		ext := strings.TrimPrefix(filepath.Ext(entry.Name()), ".")
+		if !slices.Contains(extensions, ext) {
+			return nil
+		}
+		if regExp != nil && regExp.MatchString(entry.Name()) {
+			return nil
+		}
+
+		relPath, err := filepath.Rel(wd, path)
+		if err != nil {
+			return err
+		}
+		fileList = append(fileList, relPath)
 		return nil
 	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to list files in %s: %w", wd, err)
+	}
 
-	return fileList
+	return fileList, nil
 }

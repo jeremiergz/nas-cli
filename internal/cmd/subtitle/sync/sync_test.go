@@ -72,7 +72,10 @@ func TestMatchingSubtitles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subtitleFiles := fsutil.List(dir, []string{"srt"}, nil, false)
+	subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
 	if len(ambiguous) != 0 {
 		t.Fatalf("matchingSubtitles() ambiguous = %v, want none", ambiguous)
@@ -113,7 +116,10 @@ func TestMatchingSubtitlesByEpisodeNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subtitleFiles := fsutil.List(dir, []string{"srt"}, nil, false)
+	subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
 	if len(ambiguous) != 0 {
 		t.Fatalf("matchingSubtitles() ambiguous = %v, want none", ambiguous)
@@ -150,7 +156,10 @@ func TestMatchingSubtitlesSkipsAmbiguousEpisodeNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subtitleFiles := fsutil.List(dir, []string{"srt"}, nil, false)
+	subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
 	if len(jobs) != 0 {
 		t.Errorf("matchingSubtitles() = %+v, want no ambiguous matches", jobs)

@@ -149,7 +149,10 @@ func listMoviesWithParser(
 	recursive bool,
 	parser func(basename string) (name string, year int, extension string, err error),
 ) ([]*Movie, error) {
-	toProcess := fsutil.List(wd, extensions, nil, recursive)
+	toProcess, err := fsutil.List(wd, extensions, nil, recursive)
+	if err != nil {
+		return nil, err
+	}
 	movies := []*Movie{}
 	for _, path := range toProcess {
 		basename := filepath.Base(path)

@@ -73,7 +73,10 @@ func New() *cobra.Command {
 			out := cmd.OutOrStdout()
 			ctx := cmd.Context()
 
-			mkvFiles := fsutil.List(config.WD, []string{util.ExtensionMKV}, nil, false)
+			mkvFiles, err := fsutil.List(config.WD, []string{util.ExtensionMKV}, nil, false)
+			if err != nil {
+				return err
+			}
 			if len(mkvFiles) == 0 {
 				fmt.Fprintln(out, "No MKV file to process")
 				return nil

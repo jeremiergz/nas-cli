@@ -61,7 +61,10 @@ func New() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 
-			subtitleFiles := fsutil.List(config.WD, []string{"srt"}, nil, true)
+			subtitleFiles, err := fsutil.List(config.WD, []string{"srt"}, nil, true)
+			if err != nil {
+				return err
+			}
 
 			if len(subtitleFiles) == 0 {
 				pterm.Success.Println("No subtitle file to process")
