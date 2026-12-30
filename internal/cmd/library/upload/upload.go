@@ -297,7 +297,7 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 		}
 		defer spinner.Stop()
 
-		if err := image.ConvertToRequirements(imagesToConvert); err != nil {
+		if err := image.ConvertToRequirements(ctx, imagesToConvert); err != nil {
 			return err
 		}
 

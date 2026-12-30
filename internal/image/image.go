@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"golang.org/x/image/draw"
@@ -99,13 +100,14 @@ func SetDPI(ctx context.Context, inputPath string) error {
 }
 
 // Converts a slice of images to meet the media server requirements.
-func ConvertToRequirements(images []*Image) error {
-	eg := errgroup.Group{}
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
+func ConvertToRequirements(ctx context.Context, images []*Image) error {
+	// Conversion is CPU-bound and each decoded image is large, so bound it by CPU count.
+	eg, ctx := errgroup.WithContext(ctx)
+	eg.SetLimit(runtime.NumCPU())
 
 	for _, img := range images {
 		eg.Go(func() error {
-			newPath, err := convertImageFileToRequirements(img.FilePath, img.Kind)
+			newPath, err := convertImageFileToRequirements(ctx, img.FilePath, img.Kind)
 			if err != nil {
 				return fmt.Errorf("failed to convert %s image file %s: %w", img.Kind, img.FilePath, err)
 			}
@@ -119,8 +121,9 @@ func ConvertToRequirements(images []*Image) error {
 
 // Converts the image file to meet the requirements of the media server (dimensions, format, DPI) depending on the kind
 // of image (background or poster).
-func convertImageFileToRequirements(src string, kind Kind) (string, error) {
+func convertImageFileToRequirements(ctx context.Context, src string, kind Kind) (string, error) {
 	imgName := strings.TrimSuffix(filepath.Base(src), filepath.Ext(src))
+	dir := filepath.Dir(src)
 	imgExtension := strings.ToLower(strings.TrimPrefix(filepath.Ext(src), "."))
 
 	srcFile, err := os.Open(src)
@@ -140,7 +143,7 @@ func convertImageFileToRequirements(src string, kind Kind) (string, error) {
 			return "", fmt.Errorf("failed to decode jpeg image file: %w", err)
 		}
 		if imgExtension == "jpeg" {
-			err = os.Rename(src, imgName+".jpg")
+			err = os.Rename(src, filepath.Join(dir, imgName+".jpg"))
 			if err != nil {
 				return "", fmt.Errorf("failed to rename jpeg image file: %w", err)
 			}
@@ -182,7 +185,7 @@ func convertImageFileToRequirements(src string, kind Kind) (string, error) {
 		shouldEncode = true
 	}
 
-	outputFilePath := imgName + ".jpg"
+	outputFilePath := filepath.Join(dir, imgName+".jpg")
 
 	if shouldEncode {
 		decoded = Scale(decoded, kind)
@@ -206,7 +209,7 @@ func convertImageFileToRequirements(src string, kind Kind) (string, error) {
 		}
 	}
 
-	err = SetDPI(context.Background(), outputFilePath)
+	err = SetDPI(ctx, outputFilePath)
 	if err != nil {
 		return "", fmt.Errorf("failed to set DPI for image file: %w", err)
 	}
