@@ -16,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
@@ -99,7 +98,8 @@ func (p *process) Run(ctx context.Context) error {
 		}
 	})
 
-	if err = merge.Wait(); err != nil {
+	warnings, err := cmdutil.MKVToolNixWarnings(ctx, merge.Wait(), bufOut)
+	if err != nil {
 		p.tracker.MarkAsErrored()
 		return errors.Join(
 			util.ErrorFromStrings(
@@ -113,10 +113,11 @@ func (p *process) Run(ctx context.Context) error {
 
 	if err := fsutil.SetOwnerAndMode(p.file.FilePath(), config.UID, config.GID, config.FileMode); err != nil {
 		p.tracker.MarkAsErrored()
-		return err
+		return errors.Join(err, restoreBackups(backups))
 	}
 
-	if !p.keepOriginal {
+	// The merged file may be flawed when there are warnings, so the originals are kept.
+	if !p.keepOriginal && len(warnings) == 0 {
 		if err := removeBackups(backups); err != nil {
 			p.tracker.MarkAsErrored()
 			return err
@@ -124,12 +125,13 @@ func (p *process) Run(ctx context.Context) error {
 	}
 
 	if removedPGS > 0 {
-		p.tracker.UpdateMessage(strings.TrimRight(p.tracker.Message, " ") +
-			fmt.Sprintf(
-				" %s removed %d PGS subtitle(s)",
-				pterm.FgYellow.Sprint("[!]"),
-				removedPGS,
-			))
+		cmdutil.AddTrackerNotice(p.tracker, fmt.Sprintf("removed %d PGS subtitle(s)", removedPGS))
+	}
+	for _, warning := range warnings {
+		cmdutil.AddTrackerNotice(p.tracker, warning)
+	}
+	if !p.keepOriginal && len(warnings) > 0 {
+		cmdutil.AddTrackerNotice(p.tracker, "original files kept")
 	}
 
 	p.tracker.MarkAsDone()
@@ -257,17 +259,17 @@ func computeMergeOptions(
 	for idx, input := range inputFiles {
 		idOpts := []string{"--identification-format", "json", "--identify", input}
 		idCmd := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, idOpts...)
-		idOutBuf := new(bytes.Buffer)
+		idOutBuf := new(cmdutil.SyncBuffer)
 		idErrBuf := new(bytes.Buffer)
 		idCmd.Stdout = idOutBuf
 		idCmd.Stderr = idErrBuf
 
-		if err := idCmd.Run(); err != nil {
+		if _, err := cmdutil.MKVToolNixWarnings(ctx, idCmd.Run(), idOutBuf); err != nil {
 			return nil, backups, 0, util.ErrorFromStrings(fmt.Errorf("unable to identify input %s: %w", input, err), idOutBuf.String(), idErrBuf.String())
 		}
 
 		var id identOut
-		if err := json.Unmarshal(idOutBuf.Bytes(), &id); err != nil {
+		if err := json.Unmarshal([]byte(idOutBuf.String()), &id); err != nil {
 			return nil, backups, 0, fmt.Errorf("unable to parse MKVMerge identification for %s: %w", input, err)
 		}
 

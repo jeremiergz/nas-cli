@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
@@ -33,6 +32,7 @@ type process struct {
 	keepOriginal   bool
 	useDefaultLang bool
 	removedPGS     int
+	warnings       []string
 	tracker        *progress.Tracker
 	w              io.Writer
 }
@@ -74,12 +74,10 @@ func (p *process) Run(ctx context.Context) error {
 	}
 
 	if p.removedPGS > 0 {
-		p.tracker.UpdateMessage(strings.TrimRight(p.tracker.Message, " ") +
-			fmt.Sprintf(
-				" %s removed %d PGS subtitle(s)",
-				pterm.FgYellow.Sprint("[!]"),
-				p.removedPGS,
-			))
+		cmdutil.AddTrackerNotice(p.tracker, fmt.Sprintf("removed %d PGS subtitle(s)", p.removedPGS))
+	}
+	for _, warning := range p.warnings {
+		cmdutil.AddTrackerNotice(p.tracker, warning)
 	}
 
 	p.tracker.MarkAsDone()
@@ -140,7 +138,8 @@ func (p *process) convertToMKV(ctx context.Context) (err error) {
 		}
 	})
 
-	if err := convert.Wait(); err != nil {
+	warnings, err := cmdutil.MKVToolNixWarnings(ctx, convert.Wait(), bufOut)
+	if err != nil {
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to convert file to MKV: %w", err),
 			bufOut.Messages(),
@@ -155,15 +154,14 @@ func (p *process) convertToMKV(ctx context.Context) (err error) {
 		return fmt.Errorf("failed to rename converted file: %w", err)
 	}
 
-	if p.keepOriginal {
-		backupFilePath := filepath.Join(
-			filepath.Dir(originalFilePath),
-			fmt.Sprintf("_%s.bak",
-				filepath.Base(originalFilePath),
-			),
-		)
-		if err := os.Rename(originalFilePath, backupFilePath); err != nil {
-			return fmt.Errorf("failed to back up original file: %w", err)
+	// The converted file may be flawed when there are warnings, so the original is kept.
+	p.warnings = append(p.warnings, warnings...)
+	if p.keepOriginal || len(warnings) > 0 {
+		if err := backUp(originalFilePath); err != nil {
+			return err
+		}
+		if !p.keepOriginal {
+			p.warnings = append(p.warnings, "original file kept")
 		}
 	} else {
 		if err := os.Remove(originalFilePath); err != nil {
@@ -173,6 +171,15 @@ func (p *process) convertToMKV(ctx context.Context) (err error) {
 
 	p.file.SetFilePath(newFilePath)
 
+	return nil
+}
+
+// backUp renames given file to "_<name>.bak".
+func backUp(path string) error {
+	backupFilePath := filepath.Join(filepath.Dir(path), fmt.Sprintf("_%s.bak", filepath.Base(path)))
+	if err := os.Rename(path, backupFilePath); err != nil {
+		return fmt.Errorf("failed to back up original file: %w", err)
+	}
 	return nil
 }
 
@@ -209,6 +216,7 @@ func (p *process) removePGSTracks(ctx context.Context) (err error) {
 	}()
 
 	options := []string{
+		"--gui-mode",
 		"--output",
 		tmpFilePath,
 	}
@@ -232,7 +240,8 @@ func (p *process) removePGSTracks(ctx context.Context) (err error) {
 	merge.Stdout = bufOut
 	merge.Stderr = bufErr
 
-	if err := merge.Run(); err != nil {
+	warnings, err := cmdutil.MKVToolNixWarnings(ctx, merge.Run(), bufOut)
+	if err != nil {
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to remove PGS tracks: %w", err),
 			bufOut.Messages(),
@@ -242,6 +251,15 @@ func (p *process) removePGSTracks(ctx context.Context) (err error) {
 
 	if err := fsutil.SetOwnerAndMode(tmpFilePath, config.UID, config.GID, config.FileMode); err != nil {
 		return err
+	}
+
+	// The new file may be flawed when there are warnings, so the original is kept.
+	if len(warnings) > 0 {
+		if err := backUp(originalFilePath); err != nil {
+			return err
+		}
+		p.warnings = append(p.warnings, warnings...)
+		p.warnings = append(p.warnings, "original file kept")
 	}
 
 	// Renaming over the original replaces it in one step, so the original is never lost if this fails.
@@ -352,7 +370,7 @@ func (p *process) cleanTracks(ctx context.Context) error {
 	propedit.Stdout = bufOut
 	propedit.Stderr = bufErr
 
-	err = propedit.Run()
+	warnings, err := cmdutil.MKVToolNixWarnings(ctx, propedit.Run(), bufOut)
 	if err != nil {
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to run MKVPropEdit: %w", err),
@@ -360,6 +378,7 @@ func (p *process) cleanTracks(ctx context.Context) error {
 			bufErr.String(),
 		)
 	}
+	p.warnings = append(p.warnings, warnings...)
 
 	return nil
 }
@@ -380,7 +399,7 @@ func (p *process) getCharacteristics(ctx context.Context) (*mkvmergeIdentificati
 	merge.Stdout = bufOut
 	merge.Stderr = bufErr
 
-	err := merge.Run()
+	_, err := cmdutil.MKVToolNixWarnings(ctx, merge.Run(), bufOut)
 	if err != nil {
 		return nil, util.ErrorFromStrings(
 			fmt.Errorf("unable to retrieve characteristics: %w", err),

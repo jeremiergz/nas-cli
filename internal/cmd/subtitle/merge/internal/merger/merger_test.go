@@ -70,7 +70,7 @@ for arg in "$@"; do
   fi
 done
 echo "merge exploded" >&2
-exit 1
+exit 2
 `
 	installFakeMKVMerge(t, failingMerge)
 
@@ -128,4 +128,37 @@ esac
 		// Inputs: 0 eng, 1 fre, 2 fre forced, 3 ita, 4 spa forced, 5 video.
 		assert.Equal(t, "5:0,2:0,1:0,0:0,3:0,4:0,5:1,5:2", options[index+1])
 	}
+}
+
+func Test_Run_Accepts_Warnings_But_Keeps_Originals(t *testing.T) {
+	installFakeMKVMerge(t, `#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--identify" ]; then
+    echo '{"tracks":[{"codec":"HEVC","id":0,"type":"video","properties":{}}]}'
+    exit 0
+  fi
+done
+echo merged > "$3"
+echo "#GUI#warning entries will be sorted"
+exit 1
+`)
+
+	dir := t.TempDir()
+	videoPath := filepath.Join(dir, "Movie (2001).mkv")
+	require.NoError(t, os.WriteFile(videoPath, []byte("video"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Movie (2001).eng.srt"), []byte("subs"), 0o600))
+	files, err := media.Files(dir, []string{"mkv"}, false)
+	require.NoError(t, err)
+
+	p := New(files[0], files[0].Subtitles(), false).(*process)
+	p.SetTracker(&progress.Tracker{Message: "test", Total: 100})
+	require.NoError(t, p.Run(t.Context()))
+
+	content, err := os.ReadFile(videoPath)
+	require.NoError(t, err)
+	assert.Equal(t, "merged\n", string(content))
+	assert.FileExists(t, filepath.Join(dir, "_Movie (2001).mkv.bak"))
+	assert.FileExists(t, filepath.Join(dir, "_Movie (2001).eng.srt.bak"))
+	assert.Contains(t, p.tracker.Message, "entries will be sorted")
+	assert.Contains(t, p.tracker.Message, "original files kept")
 }

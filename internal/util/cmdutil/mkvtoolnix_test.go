@@ -1,0 +1,46 @@
+package cmdutil
+
+import (
+	"context"
+	"fmt"
+	"os/exec"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/jeremiergz/nas-cli/internal/config"
+)
+
+func Test_MKVToolNixWarnings(t *testing.T) {
+	exitWith := func(code int) error {
+		return exec.Command("sh", "-c", fmt.Sprintf("exit %d", code)).Run()
+	}
+	previousWD := config.WD
+	config.WD = "/media"
+	t.Cleanup(func() { config.WD = previousWD })
+	output := &SyncBuffer{}
+	_, _ = fmt.Fprint(output, "#GUI#warning '/media/a.srt' first\r\n#GUI#progress 100%\n#GUI#warning second\n")
+
+	warnings, err := MKVToolNixWarnings(t.Context(), nil, output)
+	assert.NoError(t, err)
+	assert.Empty(t, warnings)
+
+	warnings, err = MKVToolNixWarnings(t.Context(), exitWith(1), output)
+	assert.NoError(t, err)
+	assert.Equal(t, []string{"'a.srt' first", "second"}, warnings)
+
+	warnings, err = MKVToolNixWarnings(t.Context(), exitWith(1), &SyncBuffer{})
+	assert.NoError(t, err)
+	assert.NotEmpty(t, warnings, "warnings must be reported even when their text is unknown")
+
+	_, err = MKVToolNixWarnings(t.Context(), exitWith(2), output)
+	assert.Error(t, err)
+
+	_, err = MKVToolNixWarnings(t.Context(), exec.ErrNotFound, output)
+	assert.ErrorIs(t, err, exec.ErrNotFound)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = MKVToolNixWarnings(ctx, exitWith(1), output)
+	assert.Error(t, err, "an interrupted command is not complete")
+}

@@ -84,3 +84,12 @@ func Test_ConvertToMKV_Does_Not_Overwrite_Existing_File(t *testing.T) {
 	assert.Equal(t, "existing", string(content))
 	assert.FileExists(t, filepath.Join(dir, "Movie.avi"))
 }
+
+func Test_ConvertToMKV_Accepts_Warnings_But_Keeps_Original(t *testing.T) {
+	p, dir := newTestProcess(t, fakeMKVMerge("1"), false)
+
+	require.NoError(t, p.convertToMKV(t.Context()))
+
+	assert.Equal(t, []string{"Movie.mkv", "_Movie.avi.bak"}, fileNames(t, dir))
+	assert.NotEmpty(t, p.warnings)
+}

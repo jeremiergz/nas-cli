@@ -227,13 +227,15 @@ func probeSubtitles(ctx context.Context, filePath string) ([]extractor.SubtitleS
 		filePath,
 	}
 
-	out, err := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, args...).Output()
-	if err != nil {
+	out := new(cmdutil.SyncBuffer)
+	identify := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, args...)
+	identify.Stdout = out
+	if _, err := cmdutil.MKVToolNixWarnings(ctx, identify.Run(), out); err != nil {
 		return nil, 0, fmt.Errorf("mkvmerge identify failed on %s: %w", filePath, err)
 	}
 
 	var result mkvIdentification
-	if err := json.Unmarshal(out, &result); err != nil {
+	if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
 		return nil, 0, fmt.Errorf("failed to parse mkvmerge output: %w", err)
 	}
 
