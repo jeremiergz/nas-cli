@@ -1,26 +1,32 @@
 package str
 
 import (
-	"github.com/samber/lo"
+	"unicode/utf8"
 
 	"github.com/jeremiergz/nas-cli/internal/util"
 )
 
+// Padder computes the padding needed to align names of different lengths in a column.
 type Padder struct {
 	maxFilenameLength int
 }
 
+// NewPadder returns a Padder aligned on the longest of the given names.
 func NewPadder(filenames []string) *Padder {
-	maxFilenameLength := len(lo.MaxBy(filenames, func(a, b string) bool {
-		a = util.RemoveDiacritics(a)
-		b = util.RemoveDiacritics(b)
-		return len(a) > len(b)
-	}))
+	maxFilenameLength := 0
+	for _, filename := range filenames {
+		maxFilenameLength = max(maxFilenameLength, displayLength(filename))
+	}
 
 	return &Padder{maxFilenameLength: maxFilenameLength}
 }
 
+// PaddingLength returns how many spaces the given name needs to reach the aligned column, plus margin.
 func (p *Padder) PaddingLength(filename string, margin int) int {
-	videoFilenameWithoutDiacritics := util.RemoveDiacritics(filename)
-	return p.maxFilenameLength - len(videoFilenameWithoutDiacritics) + margin
+	return p.maxFilenameLength - displayLength(filename) + margin
+}
+
+// displayLength counts characters after removing diacritics, so accented letters take one column.
+func displayLength(s string) int {
+	return utf8.RuneCountInString(util.RemoveDiacritics(s))
 }
