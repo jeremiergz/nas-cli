@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -67,31 +66,6 @@ func New(
 	}
 }
 
-type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
-}
-
-func (sb *syncBuffer) Write(p []byte) (int, error) {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-	return sb.buf.Write(p)
-}
-
-func (sb *syncBuffer) StringAndReset() string {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-	str := sb.buf.String()
-	sb.buf.Reset()
-	return str
-}
-
-func (sb *syncBuffer) String() string {
-	sb.mu.Lock()
-	defer sb.mu.Unlock()
-	return sb.buf.String()
-}
-
 func (p *process) Run(ctx context.Context) error {
 	if p.tracker == nil {
 		return fmt.Errorf("required tracker is not set")
@@ -120,7 +94,7 @@ func (p *process) Run(ctx context.Context) error {
 
 	rsync := exec.CommandContext(ctx, cmdutil.CommandRsync, options...)
 
-	bufOut := &syncBuffer{}
+	bufOut := &cmdutil.SyncBuffer{}
 	bufErr := new(bytes.Buffer)
 	rsync.Stdout = bufOut
 	rsync.Stderr = bufErr

@@ -87,7 +87,7 @@ func (p *process) Run(ctx context.Context) error {
 
 	subsync := exec.CommandContext(ctx, cmdutil.CommandSubsync, options...)
 
-	bufOut := new(bytes.Buffer)
+	bufOut := new(cmdutil.SyncBuffer)
 	bufErr := new(bytes.Buffer)
 	subsync.Stdout = bufOut
 	subsync.Stderr = bufErr

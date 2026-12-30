@@ -80,7 +80,7 @@ func (p *process) Run(ctx context.Context) error {
 	}
 	merge := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, options...)
 
-	bufOut := new(bytes.Buffer)
+	bufOut := new(cmdutil.SyncBuffer)
 	bufErr := new(bytes.Buffer)
 	merge.Stdout = bufOut
 	merge.Stderr = bufErr

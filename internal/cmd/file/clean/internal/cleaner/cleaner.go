@@ -113,7 +113,7 @@ func (p *process) convertToMKV(ctx context.Context) error {
 
 	convert := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, options...)
 
-	bufOut := new(bytes.Buffer)
+	bufOut := new(cmdutil.SyncBuffer)
 	bufErr := new(bytes.Buffer)
 	convert.Stdout = bufOut
 	convert.Stderr = bufErr
@@ -211,7 +211,7 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 
 	merge := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, options...)
 
-	bufOut := new(bytes.Buffer)
+	bufOut := new(cmdutil.SyncBuffer)
 	bufErr := new(bytes.Buffer)
 	merge.Stdout = bufOut
 	merge.Stderr = bufErr
@@ -331,7 +331,7 @@ func (p *process) cleanTracks(ctx context.Context) error {
 
 	propedit := exec.CommandContext(ctx, cmdutil.CommandMKVPropEdit, options...)
 
-	bufOut := new(bytes.Buffer)
+	bufOut := new(cmdutil.SyncBuffer)
 	bufErr := new(bytes.Buffer)
 	propedit.Stdout = bufOut
 	propedit.Stderr = bufErr
@@ -359,7 +359,7 @@ func (p *process) getCharacteristics(ctx context.Context) (*mkvmergeIdentificati
 
 	merge := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, options...)
 
-	bufOut := new(bytes.Buffer)
+	bufOut := new(cmdutil.SyncBuffer)
 	bufErr := new(bytes.Buffer)
 	merge.Stdout = bufOut
 	merge.Stderr = bufErr
@@ -374,7 +374,7 @@ func (p *process) getCharacteristics(ctx context.Context) (*mkvmergeIdentificati
 	}
 
 	var characteristics *mkvmergeIdentificationOutput
-	err = json.Unmarshal(bufOut.Bytes(), &characteristics)
+	err = json.Unmarshal([]byte(bufOut.String()), &characteristics)
 	if err != nil {
 		return nil, fmt.Errorf("unable to parse characteristics: %w", err)
 	}
