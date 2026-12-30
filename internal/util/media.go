@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 )
@@ -237,7 +239,8 @@ func ToLanguageRegionalized(language string, override bool) string {
 func ToTitleCase(s string) string {
 	words := strings.Fields(s)
 	for i, word := range words {
-		words[i] = strings.ToUpper(string(word[0])) + word[1:]
+		first, size := utf8.DecodeRuneInString(word)
+		words[i] = string(unicode.ToUpper(first)) + word[size:]
 	}
 	return strings.Join(words, " ")
 }
