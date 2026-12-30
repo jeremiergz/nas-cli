@@ -37,7 +37,8 @@ else
     checksum="$(shasum -a 256 "$output" | awk '{print $1}')"
 fi
 printf '%s  %s\n' "$checksum" "${binary}${output_suffix}" > "${output}.sha256"
-printf '✔ successfully built [sha256: %s] %s\n' "$checksum" "$output"
+# Nerd Font icon: nf-fa-check_circle.
+printf '\357\201\230 successfully built [sha256: %s] %s\n' "$checksum" "$output"
 '''
 shell = "bash -c"
 
@@ -89,7 +90,8 @@ run = '''
 set -euo pipefail
 
 fail() {
-    printf '✘ %s\n' "$1" >&2
+    # Nerd Font icon: nf-fa-times_circle.
+    printf '\357\201\227 %s\n' "$1" >&2
     exit 1
 }
 
@@ -119,6 +121,7 @@ if ! git push --atomic origin main "refs/tags/${next_version}"; then
     git tag --delete "$next_version"
     fail "push failed, release ${next_version} was not created"
 fi
-printf '✔ successfully created release %s\n' "$next_version"
+# Nerd Font icon: nf-fa-check_circle.
+printf '\357\201\230 successfully created release %s\n' "$next_version"
 '''
 shell = "bash -c"

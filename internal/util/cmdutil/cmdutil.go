@@ -29,11 +29,13 @@ const (
 )
 
 // Symbols shown in front of messages and progress lines.
+//
+// These icons all have the same width, but are only displayed by terminals using a Nerd Font.
 const (
-	SymbolError   = "✘"
-	SymbolInfo    = "❯"
-	SymbolSuccess = "✔"
-	SymbolWarning = "⚠"
+	SymbolError   = "\uf057" // nf-fa-times_circle
+	SymbolInfo    = "\uf05a" // nf-fa-info_circle
+	SymbolSuccess = "\uf058" // nf-fa-check_circle
+	SymbolWarning = "\uf06a" // nf-fa-exclamation_circle
 )
 
 var (
