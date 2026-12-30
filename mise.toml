@@ -22,17 +22,22 @@ set -euo pipefail
 
 tag="$(git describe --abbrev=0 2>/dev/null || printf 'N/A')"
 module="$(go list -m)"
-binary="$(basename "$module")"
+project="$(basename "$module")"
+command="nas"
 build_date="$(date -u +%FT%T.%3NZ)"
 git_commit="$(git rev-parse HEAD)"
-ldflags="-s -w -X ${module}/internal/config.AppName=${binary} -X ${module}/internal/config.BuildDate=${build_date} -X ${module}/internal/config.GitCommit=${git_commit} -X ${module}/internal/config.Version=${tag}"
+ldflags="-s -w -X ${module}/internal/config.AppName=${command} -X ${module}/internal/config.BuildDate=${build_date} -X ${module}/internal/config.GitCommit=${git_commit} -X ${module}/internal/config.Version=${tag}"
 mkdir -p build
 
-output_suffix="${SUFFIX:-}"
+# Release assets are named after the project, local builds after the command.
+binary="$command"
+if [[ -n "${SUFFIX:-}" ]]; then
+    binary="${project}${SUFFIX}"
+fi
 if [[ "${GOARCH:-}" == "arm" ]]; then
     export GOARM=7
 fi
-output="build/${binary}${output_suffix}"
+output="build/${binary}"
 go build -ldflags "$ldflags" -o "$output"
 
 if command -v sha256sum >/dev/null 2>&1; then
@@ -40,7 +45,7 @@ if command -v sha256sum >/dev/null 2>&1; then
 else
     checksum="$(shasum -a 256 "$output" | awk '{print $1}')"
 fi
-printf '%s  %s\n' "$checksum" "${binary}${output_suffix}" > "${output}.sha256"
+printf '%s  %s\n' "$checksum" "$binary" > "${output}.sha256"
 # Nerd Font icon: nf-fa-check_circle.
 printf '\357\201\230 successfully built [sha256: %s] %s\n' "$checksum" "$output"
 '''

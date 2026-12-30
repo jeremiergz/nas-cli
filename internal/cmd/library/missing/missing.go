@@ -83,8 +83,8 @@ func New() *cobra.Command {
 func processMissing(cmd *cobra.Command, kind string) error {
 	apiKey := viper.GetString(config.KeyTMDBAPIKey)
 	if apiKey == "" {
-		return fmt.Errorf("%s configuration entry is missing; set it with `nas-cli config set %s <api-key>`",
-			config.KeyTMDBAPIKey, config.KeyTMDBAPIKey)
+		return fmt.Errorf("%s configuration entry is missing; set it with `%s config set %s <api-key>`",
+			config.KeyTMDBAPIKey, config.AppName, config.KeyTMDBAPIKey)
 	}
 
 	spinner, err := cmdutil.StartSpinner("Loading shows and comparing episodes...")

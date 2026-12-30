@@ -17,8 +17,8 @@ import (
 
 // Variables overridden with ldflags.
 var (
-	// Application name, overridden as ldflag.
-	AppName = "nas-cli"
+	// Name of the command, overridden as ldflag. The project itself is named nas-cli.
+	AppName = "nas"
 
 	// Build timestamp, overridden as ldflag.
 	BuildDate = "N/A"
