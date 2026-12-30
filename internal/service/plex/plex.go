@@ -16,8 +16,9 @@ const (
 )
 
 type Service struct {
-	apiURL   string
-	apiToken string
+	apiURL    string
+	apiToken  string
+	libraries []Library
 }
 
 func NewService(apiURL, apiToken string) *Service {
@@ -86,32 +87,32 @@ type librarySections struct {
 	} `json:"MediaContainer"`
 }
 
-var (
-	cachedLibraries []Library
-)
-
+// Libraries lists the server's library sections. The result is cached for the lifetime of the service.
 func (p *Service) Libraries() ([]Library, error) {
-	if cachedLibraries == nil {
-		var sections librarySections
-		if err := p.Get("/library/sections", &sections); err != nil {
-			return nil, fmt.Errorf("failed to get library sections: %w", err)
-		}
-
-		cachedLibraries = make([]Library, len(sections.MediaContainer.Directory))
-		for _, d := range sections.MediaContainer.Directory {
-			id, err := strconv.Atoi(d.Key)
-			if err != nil {
-				return nil, fmt.Errorf("could not convert library ID to integer: %w", err)
-			}
-
-			cachedLibraries = append(cachedLibraries, Library{
-				ID:   id,
-				Name: d.Title,
-			})
-		}
+	if p.libraries != nil {
+		return p.libraries, nil
 	}
 
-	return cachedLibraries, nil
+	var sections librarySections
+	if err := p.Get("/library/sections", &sections); err != nil {
+		return nil, fmt.Errorf("failed to get library sections: %w", err)
+	}
+
+	libraries := make([]Library, 0, len(sections.MediaContainer.Directory))
+	for _, d := range sections.MediaContainer.Directory {
+		id, err := strconv.Atoi(d.Key)
+		if err != nil {
+			return nil, fmt.Errorf("could not convert library ID to integer: %w", err)
+		}
+
+		libraries = append(libraries, Library{
+			ID:   id,
+			Name: d.Title,
+		})
+	}
+
+	p.libraries = libraries
+	return libraries, nil
 }
 
 func (p *Service) LibraryID(kind LibraryKind) (int, error) {
