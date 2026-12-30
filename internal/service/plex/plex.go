@@ -1,6 +1,7 @@
 package plex
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,33 +9,44 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 const (
 	// Name of the file used to store matching information for TV shows.
 	ShowMatchingFileName = ".plexmatch"
+
+	// MaxConcurrentRequests is how many requests to send at once, so that the server is not overwhelmed.
+	MaxConcurrentRequests = 16
+
+	requestTimeout = 30 * time.Second
 )
 
 type Service struct {
-	apiURL    string
-	apiToken  string
-	libraries []Library
+	apiURL   string
+	apiToken string
+	client   *http.Client
+
+	librariesMu sync.Mutex
+	libraries   []Library
 }
 
 func NewService(apiURL, apiToken string) *Service {
 	return &Service{
 		apiURL:   apiURL,
 		apiToken: apiToken,
+		client:   &http.Client{Timeout: requestTimeout},
 	}
 }
 
-func (p *Service) Get(path string, output any) error {
+func (p *Service) Get(ctx context.Context, path string, output any) error {
 	targetURL, err := url.JoinPath(p.apiURL, path)
 	if err != nil {
 		return fmt.Errorf("failed to join URL path: %w", err)
 	}
 
-	req, err := http.NewRequest("GET", targetURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create HTTP request: %w", err)
 	}
@@ -42,11 +54,15 @@ func (p *Service) Get(path string, output any) error {
 	req.Header.Set("X-Plex-Token", p.apiToken)
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := p.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to perform HTTP request: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		return fmt.Errorf("unexpected HTTP status %s for %s", resp.Status, path)
+	}
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -88,13 +104,16 @@ type librarySections struct {
 }
 
 // Libraries lists the server's library sections. The result is cached for the lifetime of the service.
-func (p *Service) Libraries() ([]Library, error) {
+func (p *Service) Libraries(ctx context.Context) ([]Library, error) {
+	p.librariesMu.Lock()
+	defer p.librariesMu.Unlock()
+
 	if p.libraries != nil {
 		return p.libraries, nil
 	}
 
 	var sections librarySections
-	if err := p.Get("/library/sections", &sections); err != nil {
+	if err := p.Get(ctx, "/library/sections", &sections); err != nil {
 		return nil, fmt.Errorf("failed to get library sections: %w", err)
 	}
 
@@ -115,8 +134,8 @@ func (p *Service) Libraries() ([]Library, error) {
 	return libraries, nil
 }
 
-func (p *Service) LibraryID(kind LibraryKind) (int, error) {
-	libraries, err := p.Libraries()
+func (p *Service) LibraryID(ctx context.Context, kind LibraryKind) (int, error) {
+	libraries, err := p.Libraries(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("failed to list libraries: %w", err)
 	}

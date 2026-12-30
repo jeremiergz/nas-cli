@@ -128,19 +128,6 @@ func TestTMDBIDFromGUIDsRequiresTMDBID(t *testing.T) {
 	}
 }
 
-func TestFindSectionID(t *testing.T) {
-	got, err := findSectionID([]plexSection{
-		{Key: "1", Title: "Movies"},
-		{Key: "2", Title: "TV Shows"},
-	}, "tvshows")
-	if err != nil {
-		t.Fatalf("findSectionID() error = %v", err)
-	}
-	if got != "2" {
-		t.Errorf("findSectionID() = %q, want %q", got, "2")
-	}
-}
-
 func TestMissingEpisodesOnlyReportsAiredEpisodesNotStored(t *testing.T) {
 	now := time.Date(2026, time.October, 3, 12, 0, 0, 0, time.UTC)
 	stored := map[int]map[int]struct{}{

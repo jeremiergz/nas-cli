@@ -5,14 +5,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
-	"github.com/jeremiergz/nas-cli/internal/cmd/library/match/internal/plex"
+	"github.com/jeremiergz/nas-cli/internal/cmd/library/match/internal/plexmatch"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
+	"github.com/jeremiergz/nas-cli/internal/service/plex"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -29,7 +28,7 @@ func newAnimeCmd() *cobra.Command {
 		Long:    animeDesc + ".",
 		Args:    cobra.MaximumNArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return processShows(cmd.Context(), plex.ShowsKindAnime)
+			return processShows(cmd.Context(), plexmatch.ShowsKindAnime)
 		},
 	}
 	return cmd
@@ -43,39 +42,36 @@ func newTVShowCmd() *cobra.Command {
 		Long:    tvShowDesc + ".",
 		Args:    cobra.MaximumNArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return processShows(cmd.Context(), plex.ShowsKindTVShow)
+			return processShows(cmd.Context(), plexmatch.ShowsKindTVShow)
 		},
 	}
 
 	return cmd
 }
 
-func processShows(_ context.Context, kind plex.ShowsKind) error {
+func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 	spinner, err := cmdutil.StartSpinner("Loading information...")
 	if err != nil {
 		return fmt.Errorf("could not start spinner: %w", err)
 	}
 	defer spinner.Stop()
 
-	shows, err := plex.FetchPlexShows(kind)
+	shows, err := plexmatch.FetchPlexShows(ctx, kind)
 	if err != nil {
 		return fmt.Errorf("could not fetch %ss: %w", kind.DisplayText(), err)
 	}
 
-	eg := errgroup.Group{}
-	mu := sync.Mutex{}
-	results := make([]*plex.Show, len(shows))
+	eg, detailsCtx := cmdutil.NewGroupWithContext(ctx, plex.MaxConcurrentRequests)
+	results := make([]*plexmatch.Show, len(shows))
 
 	for index, show := range shows {
 		eg.Go(func() error {
-			remoteShow, err := plex.GetShowDetails(show.Title, show.RatingKey)
+			remoteShow, err := plexmatch.GetShowDetails(detailsCtx, show.Title, show.RatingKey)
 			if err != nil {
 				return fmt.Errorf("could not get details for %q: %w", show.Title, err)
 			}
 
-			mu.Lock()
 			results[index] = remoteShow
-			mu.Unlock()
 
 			return nil
 		})
@@ -84,9 +80,9 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 		return fmt.Errorf("could not match %ss: %w", kind.DisplayText(), err)
 	}
 
-	plex.SortShows(results)
+	plexmatch.SortShows(results)
 
-	remoteShows, err := plex.GetShowsDetails(kind)
+	remoteShows, err := plexmatch.GetShowsDetails(ctx, kind)
 	if err != nil {
 		return fmt.Errorf("could not list remote %s folders: %w", kind.DisplayText(), err)
 	}
@@ -105,7 +101,7 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 		}
 
 		// Ignore if already fully matched.
-		if slices.EqualFunc(remoteShowDetails.DBIDs, remoteShow.IDs, func(a, b *plex.ID) bool {
+		if slices.EqualFunc(remoteShowDetails.DBIDs, remoteShow.IDs, func(a, b *plexmatch.ID) bool {
 			return a.Identifier == b.Identifier && a.Value == b.Value
 		}) {
 			continue
@@ -116,7 +112,7 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 			return err
 		}
 		if shouldMatch {
-			if err := plex.WriteShowMatchingFile(remoteShow, remoteShowDetails.Path); err != nil {
+			if err := plexmatch.WriteShowMatchingFile(remoteShow, remoteShowDetails.Path); err != nil {
 				return fmt.Errorf("could not write matching file for %q: %w", remoteShow.Name, err)
 			}
 			hasMatchedAny = true
@@ -130,7 +126,7 @@ func processShows(_ context.Context, kind plex.ShowsKind) error {
 	return nil
 }
 
-func formatShowTextPrompt(show *plex.Show, showPath string) string {
+func formatShowTextPrompt(show *plexmatch.Show, showPath string) string {
 	var result strings.Builder
 
 	fmt.Fprintf(&result, "Match %s %s:\n",

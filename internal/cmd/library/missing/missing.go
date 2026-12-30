@@ -1,6 +1,7 @@
 package missing
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
@@ -31,11 +31,6 @@ type show struct {
 	kind     string
 	tmdbID   string
 	episodes map[int]map[int]struct{}
-}
-
-type plexSection struct {
-	Key   string `json:"key"`
-	Title string `json:"title"`
 }
 
 type plexGUID struct {
@@ -105,7 +100,7 @@ func processMissing(cmd *cobra.Command, kind string) error {
 		loaded := loadedSeries.Load()
 		spinner.UpdateText(fmt.Sprintf("Loaded %d/%d series...", loaded, total))
 	}
-	shows, err := listShows(kind, func(total int) {
+	shows, err := listShows(cmd.Context(), kind, func(total int) {
 		updateLoaded(total)
 	}, func(total int) {
 		loadedSeries.Add(1)
@@ -128,11 +123,10 @@ func processMissing(cmd *cobra.Command, kind string) error {
 	results := make([]showMissing, len(shows))
 	hasMissing := make([]bool, len(shows))
 	checkedAt := time.Now()
-	var group errgroup.Group
-	group.SetLimit(cmdutil.MaxConcurrentGoroutines)
+	group, ctx := cmdutil.NewGroupWithContext(cmd.Context(), 0)
 	for index, item := range shows {
 		group.Go(func() error {
-			episodes, err := service.Episodes(cmd.Context(), item.tmdbID, item.episodes)
+			episodes, err := service.Episodes(ctx, item.tmdbID, item.episodes)
 			if err != nil {
 				return fmt.Errorf("could not check %s %q: %w", item.kind, item.name, err)
 			}
@@ -270,7 +264,7 @@ func missingEpisodes(stored map[int]map[int]struct{}, catalog []tmdb.Episode, no
 	return missing, nil
 }
 
-func listShows(kind string, onTotal func(int), onLoaded func(int)) ([]*show, error) {
+func listShows(ctx context.Context, kind string, onTotal func(int), onLoaded func(int)) ([]*show, error) {
 	libraryKinds := map[string]string{
 		"animes":  "anime",
 		"tvshows": "TV show",
@@ -285,20 +279,7 @@ func listShows(kind string, onTotal func(int), onLoaded func(int)) ([]*show, err
 		viper.GetString(config.KeyPlexAPIToken),
 	)
 
-	var sections struct {
-		MediaContainer struct {
-			Directory []plexSection `json:"Directory"`
-		} `json:"MediaContainer"`
-	}
-	if err := client.Get("/library/sections", &sections); err != nil {
-		return nil, fmt.Errorf("failed to list Plex library sections: %w", err)
-	}
-
-	library := struct {
-		name string
-		kind string
-	}{name: kind, kind: displayKind}
-	sectionID, err := findSectionID(sections.MediaContainer.Directory, library.name)
+	sectionID, err := client.LibraryID(ctx, plex.LibraryKind(kind))
 	if err != nil {
 		return nil, err
 	}
@@ -310,18 +291,17 @@ func listShows(kind string, onTotal func(int), onLoaded func(int)) ([]*show, err
 			} `json:"Metadata"`
 		} `json:"MediaContainer"`
 	}
-	if err := client.Get(fmt.Sprintf("/library/sections/%s/all", sectionID), &listing); err != nil {
-		return nil, fmt.Errorf("failed to list Plex %s: %w", library.kind, err)
+	if err := client.Get(ctx, fmt.Sprintf("/library/sections/%d/all", sectionID), &listing); err != nil {
+		return nil, fmt.Errorf("failed to list Plex %s: %w", displayKind, err)
 	}
 
 	total := len(listing.MediaContainer.Metadata)
 	onTotal(total)
 	shows := make([]*show, total)
-	var group errgroup.Group
-	group.SetLimit(cmdutil.MaxConcurrentGoroutines)
+	group, ctx := cmdutil.NewGroupWithContext(ctx, plex.MaxConcurrentRequests)
 	for index, listedShow := range listing.MediaContainer.Metadata {
 		group.Go(func() error {
-			item, err := loadPlexShow(client, listedShow.RatingKey, listedShow.Title, library.kind)
+			item, err := loadPlexShow(ctx, client, listedShow.RatingKey, listedShow.Title, displayKind)
 			if err != nil {
 				return err
 			}
@@ -343,19 +323,7 @@ func listShows(kind string, onTotal func(int), onLoaded func(int)) ([]*show, err
 	return shows, nil
 }
 
-func findSectionID(sections []plexSection, wanted string) (string, error) {
-	for _, section := range sections {
-		if strings.ToLower(strings.ReplaceAll(section.Title, " ", "")) == wanted {
-			if _, err := strconv.Atoi(section.Key); err != nil {
-				return "", fmt.Errorf("invalid Plex library section ID %q for %q: %w", section.Key, section.Title, err)
-			}
-			return section.Key, nil
-		}
-	}
-	return "", fmt.Errorf("could not find Plex library section %q", wanted)
-}
-
-func loadPlexShow(client *plex.Service, ratingKey, name, kind string) (*show, error) {
+func loadPlexShow(ctx context.Context, client *plex.Service, ratingKey, name, kind string) (*show, error) {
 	var metadata struct {
 		MediaContainer struct {
 			Metadata []struct {
@@ -363,15 +331,15 @@ func loadPlexShow(client *plex.Service, ratingKey, name, kind string) (*show, er
 			} `json:"Metadata"`
 		} `json:"MediaContainer"`
 	}
-	if err := client.Get("/library/metadata/"+ratingKey, &metadata); err != nil {
+	if err := client.Get(ctx, "/library/metadata/"+ratingKey, &metadata); err != nil {
 		return nil, fmt.Errorf("failed to get Plex metadata for %q: %w", name, err)
 	}
 	if len(metadata.MediaContainer.Metadata) == 0 {
-		return nil, fmt.Errorf("Plex returned no metadata for %q", name)
+		return nil, fmt.Errorf("no Plex metadata returned for %q", name)
 	}
 	tmdbID, err := tmdbIDFromGUIDs(metadata.MediaContainer.Metadata[0].GUIDs)
 	if err != nil {
-		return nil, fmt.Errorf("Plex show %q: %w", name, err)
+		return nil, fmt.Errorf("invalid Plex show %q: %w", name, err)
 	}
 
 	var leaves struct {
@@ -382,7 +350,7 @@ func loadPlexShow(client *plex.Service, ratingKey, name, kind string) (*show, er
 			} `json:"Metadata"`
 		} `json:"MediaContainer"`
 	}
-	if err := client.Get("/library/metadata/"+ratingKey+"/allLeaves", &leaves); err != nil {
+	if err := client.Get(ctx, "/library/metadata/"+ratingKey+"/allLeaves", &leaves); err != nil {
 		return nil, fmt.Errorf("failed to list Plex episodes for %q: %w", name, err)
 	}
 

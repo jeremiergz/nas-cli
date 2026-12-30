@@ -1,6 +1,7 @@
-package plex
+package plexmatch
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/spf13/viper"
 
@@ -16,7 +18,11 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/media"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/service/plex"
+	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
+
+// Number of matching files to read at once.
+const maxConcurrentReads = 16
 
 type ShowsKind media.Kind
 
@@ -45,22 +51,24 @@ type ShowDetails struct {
 	DBIDs []*ID
 }
 
-func GetShowsDetails(kind ShowsKind) (folders map[string]*ShowDetails, err error) {
-	var showsPaths []string
+// GetShowsDetails lists the remote shows of the given kind, indexed by folder name.
+func GetShowsDetails(ctx context.Context, kind ShowsKind) (map[string]*ShowDetails, error) {
+	var configKey string
 	switch kind {
 	case ShowsKindAnime:
-		showsPaths = viper.GetStringSlice(config.KeySCPDestAnimesPaths)
+		configKey = config.KeySCPDestAnimesPaths
 	case ShowsKindTVShow:
-		showsPaths = viper.GetStringSlice(config.KeySCPDestTVShowsPaths)
+		configKey = config.KeySCPDestTVShowsPaths
 	default:
 		return nil, fmt.Errorf("unsupported shows kind: %s", kind)
 	}
 
+	showsPaths := viper.GetStringSlice(configKey)
 	if len(showsPaths) == 0 {
-		return nil, fmt.Errorf("%s configuration entry is missing", config.KeySCPDestTVShowsPaths)
+		return nil, fmt.Errorf("%s configuration entry is missing", configKey)
 	}
 
-	folders = make(map[string]*ShowDetails)
+	folders := make(map[string]*ShowDetails)
 
 	for _, showsPath := range showsPaths {
 		entries, err := svc.SFTP.Client.ReadDir(showsPath)
@@ -69,55 +77,64 @@ func GetShowsDetails(kind ShowsKind) (folders map[string]*ShowDetails, err error
 		}
 		for _, entry := range entries {
 			if entry.IsDir() {
-				showDetails := &ShowDetails{
-					Path: filepath.Join(showsPath, entry.Name()),
-				}
-				folders[entry.Name()] = showDetails
-
-				plexMatchFile, err := svc.SFTP.Client.Open(filepath.Join(showDetails.Path, plex.ShowMatchingFileName))
-				if err != nil {
-					if os.IsNotExist(err) {
-						continue
-					}
-					return nil, fmt.Errorf("failed to open matching file in %q: %w", showDetails.Path, err)
-				}
-				contentBytes, err := io.ReadAll(plexMatchFile)
-				if err != nil {
-					plexMatchFile.Close()
-					return nil, fmt.Errorf("failed to read matching file in %q: %w", showDetails.Path, err)
-				}
-				plexMatchFile.Close()
-
-				matches := matchingFileGUIDRegex.FindAllStringSubmatch(strings.TrimSpace(string(contentBytes)), -1)
-				for _, match := range matches {
-					if len(match) != 3 {
-						return nil, fmt.Errorf("could not parse matching file GUID line %q in %q", match[0], showDetails.Path)
-					}
-					id := &ID{
-						Identifier: match[1],
-						Value:      match[2],
-					}
-					showDetails.DBIDs = append(showDetails.DBIDs, id)
-					sortIDs(showDetails.DBIDs)
-				}
+				folders[entry.Name()] = &ShowDetails{Path: filepath.Join(showsPath, entry.Name())}
 			}
 		}
+	}
+
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, maxConcurrentReads)
+	for _, folder := range folders {
+		eg.Go(func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			ids, err := readShowMatchingFile(folder.Path)
+			if err != nil {
+				return err
+			}
+			folder.DBIDs = ids
+			return nil
+		})
+	}
+	if err := eg.Wait(); err != nil {
+		return nil, err
 	}
 
 	return folders, nil
 }
 
+// readShowMatchingFile returns the IDs of the show in given directory, or none if it has no matching file.
+func readShowMatchingFile(showPath string) ([]*ID, error) {
+	file, err := svc.SFTP.Client.Open(filepath.Join(showPath, plex.ShowMatchingFileName))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("failed to open matching file in %q: %w", showPath, err)
+	}
+	defer func() { _ = file.Close() }()
+
+	content, err := io.ReadAll(file)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read matching file in %q: %w", showPath, err)
+	}
+
+	return parseMatchingFile(string(content)), nil
+}
+
+// parseMatchingFile returns the sorted IDs found in the content of a matching file.
+func parseMatchingFile(content string) []*ID {
+	var ids []*ID
+	for _, match := range matchingFileGUIDRegex.FindAllStringSubmatch(strings.TrimSpace(content), -1) {
+		ids = append(ids, &ID{Identifier: match[1], Value: match[2]})
+	}
+	sortIDs(ids)
+	return ids
+}
+
 func SortShows(remoteShows []*Show) {
 	slices.SortFunc(remoteShows, func(a, b *Show) int {
-		aName := strings.ToLower(a.Name)
-		bName := strings.ToLower(b.Name)
-		if aName < bName {
-			return -1
-		}
-		if aName > bName {
-			return 1
-		}
-		return 0
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
 }
 
@@ -157,7 +174,7 @@ func WriteShowMatchingFile(show *Show, remotePath string) error {
 	return nil
 }
 
-func FetchPlexShows(kind ShowsKind) ([]*apiShow, error) {
+func FetchPlexShows(ctx context.Context, kind ShowsKind) ([]*apiShow, error) {
 	var libraryKind plex.LibraryKind
 	switch kind {
 	case ShowsKindAnime:
@@ -168,22 +185,22 @@ func FetchPlexShows(kind ShowsKind) ([]*apiShow, error) {
 		return nil, fmt.Errorf("unsupported shows kind: %s", kind)
 	}
 
-	libID, err := plexService().LibraryID(libraryKind)
+	libID, err := plexService().LibraryID(ctx, libraryKind)
 	if err != nil {
 		return nil, fmt.Errorf("could not get %ss library ID: %w", kind.DisplayText(), err)
 	}
 
 	var showList apiShowList
-	if err := plexService().Get(fmt.Sprintf("/library/sections/%d/all", libID), &showList); err != nil {
+	if err := plexService().Get(ctx, fmt.Sprintf("/library/sections/%d/all", libID), &showList); err != nil {
 		return nil, fmt.Errorf("failed to list %ss: %w", kind.DisplayText(), err)
 	}
 
 	return showList.MediaContainer.Metadata, nil
 }
 
-func GetShowDetails(title, ratingKey string) (*Show, error) {
+func GetShowDetails(ctx context.Context, title, ratingKey string) (*Show, error) {
 	var meta apiMetadataResponse
-	if err := plexService().Get("/library/metadata/"+ratingKey, &meta); err != nil {
+	if err := plexService().Get(ctx, "/library/metadata/"+ratingKey, &meta); err != nil {
 		return nil, fmt.Errorf("failed to get metadata for %q: %w", title, err)
 	}
 
@@ -196,7 +213,7 @@ func GetShowDetails(title, ratingKey string) (*Show, error) {
 
 		for _, guid := range meta.MediaContainer.Metadata[0].GUIDs {
 			matches := apiGUIDRegex.FindStringSubmatch(guid.ID)
-			if matches == nil || len(matches) != 3 {
+			if matches == nil {
 				return nil, fmt.Errorf("could not parse GUID %q for %q", guid.ID, title)
 			}
 			kind := strings.ToLower(matches[1])
@@ -291,28 +308,14 @@ type apiMetadataResponse struct {
 
 func sortIDs(ids []*ID) {
 	slices.SortFunc(ids, func(a, b *ID) int {
-		aIdentifier := strings.ToLower(a.Identifier)
-		bIdentifier := strings.ToLower(b.Identifier)
-		if aIdentifier < bIdentifier {
-			return -1
-		}
-		if aIdentifier > bIdentifier {
-			return 1
-		}
-		return 0
+		return strings.Compare(strings.ToLower(a.Identifier), strings.ToLower(b.Identifier))
 	})
 }
 
-var (
-	plexSVC *plex.Service
-)
-
-func plexService() *plex.Service {
-	if plexSVC == nil {
-		plexSVC = plex.NewService(
-			viper.GetString(config.KeyPlexAPIURL),
-			viper.GetString(config.KeyPlexAPIToken),
-		)
-	}
-	return plexSVC
-}
+// Created on first use because the configuration is not loaded yet at startup.
+var plexService = sync.OnceValue(func() *plex.Service {
+	return plex.NewService(
+		viper.GetString(config.KeyPlexAPIURL),
+		viper.GetString(config.KeyPlexAPIToken),
+	)
+})
