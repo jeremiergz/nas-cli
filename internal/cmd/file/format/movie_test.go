@@ -72,7 +72,7 @@ func Test_Movie_With_Dry_Run(t *testing.T) {
 	lw.AppendItem(
 		fmt.Sprintf(
 			"%s  <-  %s",
-			filepath.Join("Random Movie Name (1992).mkv", "Random Movie Name (1992).mkv.mkv"),
+			filepath.Join("Random Movie Name (1992)", "Random Movie Name (1992).mkv"),
 			pterm.Gray("Random.Movie.Name.1992.mkv"),
 		),
 	)
