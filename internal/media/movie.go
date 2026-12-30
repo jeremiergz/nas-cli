@@ -108,7 +108,7 @@ func PrintMovies(wd string, movies []*Movie) {
 		lw.AppendItem(
 			fmt.Sprintf(
 				"%s  <-  %s",
-				filepath.Join(m.FullName(), fmt.Sprintf("%s.%s", m.FullName(), m.Extension())),
+				filepath.Join(fmt.Sprintf("%s (%d)", m.Name(), m.Year()), m.FullName()),
 				pterm.Gray(m.Basename()),
 			),
 		)
