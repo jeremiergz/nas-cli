@@ -53,7 +53,7 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.Start()
 
-	if p.file.Extension() != util.ExtensionMKV {
+	if !strings.EqualFold(p.file.Extension(), util.ExtensionMKV) {
 		err := p.convertToMKV(ctx)
 		if err != nil {
 			p.tracker.MarkAsErrored()
@@ -96,18 +96,29 @@ func (p *process) SetOutput(out io.Writer) svc.Runnable {
 	return p
 }
 
-func (p *process) convertToMKV(ctx context.Context) error {
+func (p *process) convertToMKV(ctx context.Context) (err error) {
 	originalFilePath := p.file.FilePath()
 	originalFilePathWithoutExtension := strings.TrimSuffix(
 		originalFilePath,
 		fmt.Sprintf(".%s", p.file.Extension()),
 	)
 	newFilePath := fmt.Sprintf("%s.%s", originalFilePathWithoutExtension, util.ExtensionMKV)
+	if _, err := os.Lstat(newFilePath); err == nil {
+		return fmt.Errorf("%s already exists", newFilePath)
+	}
+
+	// Written under a temporary name, so that a failed conversion never leaves an incomplete MKV file behind.
+	tmpFilePath := newFilePath + ".tmp"
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmpFilePath)
+		}
+	}()
 
 	options := []string{
 		"--gui-mode",
 		"--output",
-		newFilePath,
+		tmpFilePath,
 		originalFilePath,
 	}
 
@@ -137,8 +148,11 @@ func (p *process) convertToMKV(ctx context.Context) error {
 		)
 	}
 
-	if err := fsutil.SetOwnerAndMode(newFilePath, config.UID, config.GID, config.FileMode); err != nil {
+	if err := fsutil.SetOwnerAndMode(tmpFilePath, config.UID, config.GID, config.FileMode); err != nil {
 		return err
+	}
+	if err := os.Rename(tmpFilePath, newFilePath); err != nil {
+		return fmt.Errorf("failed to rename converted file: %w", err)
 	}
 
 	if p.keepOriginal {
@@ -162,7 +176,7 @@ func (p *process) convertToMKV(ctx context.Context) error {
 	return nil
 }
 
-func (p *process) removePGSTracks(ctx context.Context) error {
+func (p *process) removePGSTracks(ctx context.Context) (err error) {
 	characteristics, err := p.getCharacteristics(ctx)
 	if err != nil {
 		return err
@@ -188,6 +202,11 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 
 	originalFilePath := p.file.FilePath()
 	tmpFilePath := originalFilePath + ".pgs.tmp"
+	defer func() {
+		if err != nil {
+			_ = os.Remove(tmpFilePath)
+		}
+	}()
 
 	options := []string{
 		"--output",
@@ -214,7 +233,6 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 	merge.Stderr = bufErr
 
 	if err := merge.Run(); err != nil {
-		_ = os.Remove(tmpFilePath)
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to remove PGS tracks: %w", err),
 			bufOut.Messages(),
