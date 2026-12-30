@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/pterm/pterm"
 
@@ -14,9 +16,14 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd/library"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle"
 	"github.com/jeremiergz/nas-cli/internal/cmd/version"
+	svc "github.com/jeremiergz/nas-cli/internal/service"
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	pterm.DefaultInteractiveTextInput.TextStyle = pterm.NewStyle(pterm.FgGray)
 
 	pterm.Error.Prefix = pterm.Prefix{Text: " ✗", Style: pterm.NewStyle(pterm.FgRed)}
@@ -48,11 +55,23 @@ func main() {
 	rootCmd.AddCommand(subtitle.New())
 	rootCmd.AddCommand(version.New())
 
-	ctx := context.Background()
+	// The first interrupt cancels running commands so they can clean up (e.g. restore merged files).
+	// Once cancelled, signal handling is reset so a second interrupt terminates the process.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+
+	// Runs on every exit path, including failed commands, so connections are always closed.
+	defer svc.SFTP.Disconnect()
 
 	pterm.SetDefaultOutput(rootCmd.OutOrStdout())
 
 	if err := rootCmd.ExecuteContext(ctx); err != nil {
-		os.Exit(1)
+		return 1
 	}
+
+	return 0
 }
