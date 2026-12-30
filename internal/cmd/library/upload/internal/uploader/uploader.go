@@ -15,7 +15,6 @@ import (
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/spf13/viper"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/image"
@@ -160,8 +159,7 @@ func (p *process) Run(ctx context.Context) error {
 		entriesToChangePermsFor[imageDestFilePath] = config.FileMode
 	}
 
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
+	eg := cmdutil.NewGroup(0)
 
 	for entry, chmod := range entriesToChangePermsFor {
 		eg.Go(func() error {

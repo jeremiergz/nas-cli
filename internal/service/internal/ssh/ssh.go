@@ -46,11 +46,11 @@ func (s *Service) Connect() error {
 
 	keyBytes, err := os.ReadFile(sshPrivateKey)
 	if err != nil {
-		return fmt.Errorf("unable to read private key: %v", err)
+		return fmt.Errorf("unable to read private key: %w", err)
 	}
 	signer, err := ssh.ParsePrivateKey(keyBytes)
 	if err != nil {
-		return fmt.Errorf("unable to parse private key: %v", err)
+		return fmt.Errorf("unable to parse private key: %w", err)
 	}
 	hostKeyCallback, err := knownhosts.New(sshKnownHosts)
 	if err != nil {
@@ -109,7 +109,7 @@ func (s *Service) SendCommands(cmds ...string) ([]byte, error) {
 	cmd := strings.Join(cmds, "; ")
 	output, err := session.Output(cmd)
 	if err != nil {
-		return output, fmt.Errorf("failed to execute command '%s' on server: %v", cmd, err)
+		return output, fmt.Errorf("failed to execute command '%s' on server: %w", cmd, err)
 	}
 
 	return output, err
