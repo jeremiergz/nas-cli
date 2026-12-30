@@ -220,32 +220,33 @@ func Files(wd string, extensions []string, recursive bool) ([]*File, error) {
 	return files, nil
 }
 
+// isImageFileName reports whether the file name has a supported image extension.
+func isImageFileName(name string) bool {
+	extension := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
+	return slices.Contains(image.ValidExtensions, extension)
+}
+
+// listBaseImageFiles lists the background and poster images named exactly "<referenceName>.background" (or ".bg")
+// and "<referenceName>.poster" (or ".pt") in dir.
 func listBaseImageFiles(dir, referenceName string) (imageFiles []*image.Image, err error) {
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read directory: %w", err)
 	}
 
-	// Keep only image files to reduce the number of iterations later on.
-	files = slices.DeleteFunc(files, func(file os.DirEntry) bool {
-		fileExtension := strings.ToLower(strings.TrimPrefix(filepath.Ext(file.Name()), "."))
-		return !slices.Contains(image.ValidExtensions, fileExtension)
-	})
-
 	for _, file := range files {
-		filePath := filepath.Join(".", file.Name())
-		fileName := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
-		hasReferenceName := strings.HasPrefix(fileName, referenceName)
+		if file.IsDir() || !isImageFileName(file.Name()) {
+			continue
+		}
 
-		if hasReferenceName {
-			isBackgroundImage := strings.HasSuffix(fileName, ".background") || strings.HasSuffix(fileName, ".bg")
-			if isBackgroundImage {
-				imageFiles = append(imageFiles, image.New("background", filePath, image.KindBackground))
-			}
-			isPosterImage := strings.HasSuffix(fileName, ".poster") || strings.HasSuffix(fileName, ".pt")
-			if isPosterImage {
-				imageFiles = append(imageFiles, image.New("poster", filePath, image.KindPoster))
-			}
+		fileName := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
+		filePath := filepath.Join(dir, file.Name())
+
+		switch strings.TrimPrefix(fileName, referenceName) {
+		case ".background", ".bg":
+			imageFiles = append(imageFiles, image.New("background", filePath, image.KindBackground))
+		case ".poster", ".pt":
+			imageFiles = append(imageFiles, image.New("poster", filePath, image.KindPoster))
 		}
 
 		if len(imageFiles) == 2 {

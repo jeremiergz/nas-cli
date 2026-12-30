@@ -166,7 +166,7 @@ func listMoviesWithParser(
 		}
 
 		referenceName := strings.TrimSuffix(basename, filepath.Ext(basename))
-		baseImages, err := listBaseImageFiles(wd, referenceName)
+		baseImages, err := listBaseImageFiles(filepath.Dir(filePath), referenceName)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list movie images for %s: %w", referenceName, err)
 		}

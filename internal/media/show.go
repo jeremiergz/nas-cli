@@ -173,46 +173,38 @@ func findShowIndex(name string, shows []*Show) int {
 	return showIndex
 }
 
-var imageFileSeasonNumberRegexp = regexp.MustCompile(`\.[sS]\d{2,}$`)
-
+// listSeasonImageFiles lists the season posters named "<referenceName>.S<number>" in dir.
 func listSeasonImageFiles(dir, referenceName string) (imageFiles []*image.Image, err error) {
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read directory: %w", err)
 	}
 
-	// Keep only image files to reduce the number of iterations later on.
-	files = slices.DeleteFunc(files, func(file os.DirEntry) bool {
-		fileExtension := strings.ToLower(strings.TrimPrefix(filepath.Ext(file.Name()), "."))
-		return !slices.Contains(image.ValidExtensions, fileExtension)
-	})
-
-	// Now, keep only files that end with .01, .02, etc. as they are the ones that can be associated with a season.
-	files = slices.DeleteFunc(files, func(file os.DirEntry) bool {
-		seasonNumberPart := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
-		return !imageFileSeasonNumberRegexp.MatchString(seasonNumberPart)
-	})
+	seasonImageRegexp := regexp.MustCompile(`^` + regexp.QuoteMeta(referenceName) + `\.[sS](\d{2,})$`)
 
 	for _, file := range files {
-		filePath := filepath.Join(".", file.Name())
-		fileName := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
-		hasReferenceName := strings.HasPrefix(fileName, referenceName)
-
-		if hasReferenceName {
-			seasonNumberStr := strings.TrimPrefix(fileName, fmt.Sprintf("%s.", referenceName))
-			seasonNumber, err := strconv.Atoi(seasonNumberStr[1:])
-			if err != nil {
-				return nil, fmt.Errorf("failed to parse season number for %s: %w", fileName, err)
-			}
-
-			imageFileNamePrefix := lo.Ternary(
-				seasonNumber == 0,
-				"season-specials-poster",
-				fmt.Sprintf("Season%02d", seasonNumber),
-			)
-			imageFileName := fmt.Sprintf("Season %d/%s", seasonNumber, imageFileNamePrefix)
-			imageFiles = append(imageFiles, image.New(imageFileName, filePath, image.KindPoster))
+		if file.IsDir() || !isImageFileName(file.Name()) {
+			continue
 		}
+
+		fileName := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
+		matches := seasonImageRegexp.FindStringSubmatch(fileName)
+		if matches == nil {
+			continue
+		}
+
+		seasonNumber, err := strconv.Atoi(matches[1])
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse season number for %s: %w", fileName, err)
+		}
+
+		imageFileNamePrefix := lo.Ternary(
+			seasonNumber == 0,
+			"season-specials-poster",
+			fmt.Sprintf("Season%02d", seasonNumber),
+		)
+		imageFileName := fmt.Sprintf("Season %d/%s", seasonNumber, imageFileNamePrefix)
+		imageFiles = append(imageFiles, image.New(imageFileName, filepath.Join(dir, file.Name()), image.KindPoster))
 	}
 
 	return imageFiles, nil
