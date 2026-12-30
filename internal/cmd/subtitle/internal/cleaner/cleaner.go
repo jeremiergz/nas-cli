@@ -499,28 +499,41 @@ func fixDashSpacing(items []*astisub.Item) []*astisub.Item {
 	return items
 }
 
+// writeToSRTFile replaces the file at path, keeping the original as a backup.
+// If it fails, the original is put back in place.
 func writeToSRTFile(subs *astisub.Subtitles, path string) ([]backup, error) {
 	backupFilePath, err := backupSubtitleFile(path)
 	if err != nil {
 		return nil, err
 	}
 
-	backups := []backup{
-		{currentPath: backupFilePath, originalPath: path},
+	if err := createSRTFile(subs, path); err != nil {
+		if restoreErr := os.Rename(backupFilePath, path); restoreErr != nil {
+			err = errors.Join(err, fmt.Errorf("failed to restore subtitle file: %w", restoreErr))
+		}
+		return nil, err
 	}
 
+	return []backup{{currentPath: backupFilePath, originalPath: path}}, nil
+}
+
+func createSRTFile(subs *astisub.Subtitles, path string) error {
 	f, err := os.Create(path)
 	if err != nil {
-		return backups, fmt.Errorf("failed to create subtitle file: %w", err)
-	}
-	defer f.Close()
-
-	err = subs.WriteToSRT(f)
-	if err != nil {
-		return backups, fmt.Errorf("failed to write subtitles to file: %w", err)
+		return fmt.Errorf("failed to create subtitle file: %w", err)
 	}
 
-	return backups, nil
+	writeErr := subs.WriteToSRT(f)
+	// Closing can report a write that failed late, e.g. when the disk is full.
+	closeErr := f.Close()
+	if writeErr != nil {
+		return fmt.Errorf("failed to write subtitles to file: %w", writeErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("failed to save subtitle file: %w", closeErr)
+	}
+
+	return nil
 }
 
 func backupSubtitleFile(path string) (string, error) {
