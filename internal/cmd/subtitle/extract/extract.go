@@ -129,7 +129,7 @@ func New() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means --max-concurrent-threads")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 
 	return cmd

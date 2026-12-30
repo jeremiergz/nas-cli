@@ -17,8 +17,8 @@ const (
 	// Name of the file used to store matching information for TV shows.
 	ShowMatchingFileName = ".plexmatch"
 
-	// MaxConcurrentRequests is how many requests to send at once, so that the server is not overwhelmed.
-	MaxConcurrentRequests = 16
+	// DefaultConcurrentRequests is how many requests to send at once by default, so that the server is not overwhelmed.
+	DefaultConcurrentRequests = 16
 
 	requestTimeout = 30 * time.Second
 )

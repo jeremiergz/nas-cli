@@ -22,7 +22,7 @@ import (
 )
 
 // Number of matching files to read at once.
-const maxConcurrentReads = 16
+const defaultConcurrentReads = 16
 
 type ShowsKind media.Kind
 
@@ -82,7 +82,7 @@ func GetShowsDetails(ctx context.Context, kind ShowsKind) (map[string]*ShowDetai
 		}
 	}
 
-	eg, ctx := cmdutil.NewGroupWithContext(ctx, maxConcurrentReads)
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, cmdutil.LimitOrDefault(defaultConcurrentReads))
 	for _, folder := range folders {
 		eg.Go(func() error {
 			if err := ctx.Err(); err != nil {

@@ -137,7 +137,7 @@ func New() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means --max-concurrent-threads")
 	cmd.Flags().StringVar(&streamLang, "stream", "", "reference stream ISO 639-3 language code (defaults to the subtitle language when known)")
 	cmd.Flags().StringVar(&streamType, "stream-type", "audio", "reference stream type (audio|sub)")
 	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")

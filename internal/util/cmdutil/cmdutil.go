@@ -42,7 +42,7 @@ var (
 	// Whether debug mode is enabled or not.
 	DebugMode bool
 
-	// Maximum number of concurrent goroutines.
+	// Maximum number of concurrent goroutines, or 0 to let each command use its own default.
 	MaxConcurrentGoroutines int
 
 	// All possible --output values.

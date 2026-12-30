@@ -61,7 +61,7 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 		return fmt.Errorf("could not fetch %ss: %w", kind.DisplayText(), err)
 	}
 
-	eg, detailsCtx := cmdutil.NewGroupWithContext(ctx, plex.MaxConcurrentRequests)
+	eg, detailsCtx := cmdutil.NewGroupWithContext(ctx, cmdutil.LimitOrDefault(plex.DefaultConcurrentRequests))
 	results := make([]*plexmatch.Show, len(shows))
 
 	for index, show := range shows {

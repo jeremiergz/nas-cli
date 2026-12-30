@@ -19,13 +19,33 @@ func Test_ParallelLimit(t *testing.T) {
 	}{
 		"explicit limit":      {limit: 2, max: 10, want: 2},
 		"no limit uses max":   {limit: 0, max: 10, want: 10},
-		"never blocks":        {limit: 0, max: 0, want: -1},
-		"negative is ignored": {limit: -5, max: -1, want: -1},
+		"never blocks":        {limit: 0, max: 0, want: defaultMaxConcurrentGoroutines},
+		"negative is ignored": {limit: -5, max: -1, want: defaultMaxConcurrentGoroutines},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			MaxConcurrentGoroutines = tt.max
 			assert.Equal(t, tt.want, parallelLimit(tt.limit))
+		})
+	}
+}
+
+func Test_LimitOrDefault(t *testing.T) {
+	previous := MaxConcurrentGoroutines
+	t.Cleanup(func() { MaxConcurrentGoroutines = previous })
+
+	tests := map[string]struct {
+		max, want int
+	}{
+		"not set":             {max: 0, want: 16},
+		"lower than default":  {max: 4, want: 4},
+		"higher than default": {max: 100, want: 100},
+		"negative is ignored": {max: -1, want: 16},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			MaxConcurrentGoroutines = tt.max
+			assert.Equal(t, tt.want, LimitOrDefault(16))
 		})
 	}
 }

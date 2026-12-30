@@ -50,7 +50,7 @@ func New() *cobra.Command {
 	}
 
 	cmd.PersistentFlags().BoolVar(&cmdutil.DebugMode, "debug", false, "enable debug mode")
-	cmd.PersistentFlags().IntVar(&cmdutil.MaxConcurrentGoroutines, "max-concurrent-threads", 1000, "maximum number of concurrent threads")
+	cmd.PersistentFlags().IntVar(&cmdutil.MaxConcurrentGoroutines, "max-concurrent-threads", 0, "maximum number of concurrent threads (default depends on the command)")
 
 	return cmd
 }

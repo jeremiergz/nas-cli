@@ -299,7 +299,7 @@ func listShows(ctx context.Context, kind string, onTotal func(int), onLoaded fun
 	total := len(listing.MediaContainer.Metadata)
 	onTotal(total)
 	shows := make([]*show, total)
-	group, ctx := cmdutil.NewGroupWithContext(ctx, plex.MaxConcurrentRequests)
+	group, ctx := cmdutil.NewGroupWithContext(ctx, cmdutil.LimitOrDefault(plex.DefaultConcurrentRequests))
 	for index, listedShow := range listing.MediaContainer.Metadata {
 		group.Go(func() error {
 			item, err := loadPlexShow(ctx, client, listedShow.RatingKey, listedShow.Title, displayKind)
