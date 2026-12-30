@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -62,7 +62,7 @@ func (p *process) Run(ctx context.Context) error {
 		return nil
 	}
 
-	videoFileBackupPath := filepath.Join(config.WD, fmt.Sprintf("_%s.bak", p.file.Basename()))
+	videoFileBackupPath := filepath.Join(filepath.Dir(p.file.FilePath()), fmt.Sprintf("_%s.bak", p.file.Basename()))
 
 	err := os.Rename(p.file.FilePath(), videoFileBackupPath)
 	if err != nil {
@@ -180,10 +180,17 @@ func computeMergeOptions(
 	forcedFiles := map[string]bool{}
 	inputArgs := []string{}
 
+	// Subtitles and backups live next to the video file, so they stay on the same directory.
+	videoDir := filepath.Dir(videoFilePath)
+	var renameErr error
+
 	addInput := func(lang, filename string, forced bool) {
-		subtitleFilePath := path.Join(config.WD, filename)
-		subtitleFileBackupPath := path.Join(config.WD, fmt.Sprintf("_%s.bak", filename))
-		os.Rename(subtitleFilePath, subtitleFileBackupPath)
+		subtitleFilePath := filepath.Join(videoDir, filename)
+		subtitleFileBackupPath := filepath.Join(videoDir, fmt.Sprintf("_%s.bak", filename))
+		if err := os.Rename(subtitleFilePath, subtitleFileBackupPath); err != nil {
+			renameErr = errors.Join(renameErr, fmt.Errorf("failed to back up subtitle %s: %w", filename, err))
+			return
+		}
 		backups = append(backups, backup{currentPath: subtitleFileBackupPath, originalPath: subtitleFilePath})
 		langByFile[subtitleFileBackupPath] = lang
 		forcedFiles[subtitleFileBackupPath] = forced
@@ -199,6 +206,10 @@ func computeMergeOptions(
 		for _, sub := range subs {
 			addInput(lang, sub.Name, sub.Kind == media.SubtitleKindForced)
 		}
+	}
+
+	if renameErr != nil {
+		return nil, backups, 0, renameErr
 	}
 
 	// Video file is passed as last input.

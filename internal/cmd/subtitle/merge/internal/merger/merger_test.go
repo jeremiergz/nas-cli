@@ -1,0 +1,61 @@
+package merger
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jeremiergz/nas-cli/internal/media"
+)
+
+// fakeMKVMerge answers --identify with one video and one English subtitle track, and creates the --output file.
+const fakeMKVMerge = `#!/bin/sh
+for arg in "$@"; do
+  if [ "$arg" = "--identify" ]; then
+    echo '{"tracks":[{"codec":"HEVC","id":0,"type":"video","properties":{}},{"codec":"SubRip/SRT","id":1,"type":"subtitles","properties":{"language":"eng"}}]}'
+    exit 0
+  fi
+done
+prev=""
+for arg in "$@"; do
+  if [ "$prev" = "--output" ]; then
+    touch "$arg"
+  fi
+  prev="$arg"
+done
+exit 0
+`
+
+func installFakeMKVMerge(t *testing.T, script string) {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "mkvmerge"), []byte(script), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func Test_Run_Merges_Subtitles_From_Video_Directory(t *testing.T) {
+	installFakeMKVMerge(t, fakeMKVMerge)
+
+	dir := filepath.Join(t.TempDir(), "Season 1")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Show - S01E01.mkv"), []byte("video"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Show - S01E01.eng.srt"), []byte("subs"), 0o644))
+
+	files, err := media.Files(filepath.Dir(dir), []string{"mkv"}, true)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+
+	p := New(files[0], false).(*process)
+	p.SetTracker(&progress.Tracker{Message: "test", Total: 100})
+
+	require.NoError(t, p.Run(context.Background()))
+
+	assert.FileExists(t, filepath.Join(dir, "Show - S01E01.mkv"))
+	assert.NoFileExists(t, filepath.Join(dir, "Show - S01E01.eng.srt"))
+	assert.NoFileExists(t, filepath.Join(dir, "_Show - S01E01.eng.srt.bak"))
+}
