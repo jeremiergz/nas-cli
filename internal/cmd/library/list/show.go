@@ -6,18 +6,18 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 
-	"github.com/pkg/sftp"
 	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
@@ -120,9 +120,6 @@ func processShows(
 	folders map[string][]fs.FileInfo,
 	nameFilter string,
 ) error {
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-
 	spinner, err := cmdutil.StartSpinner("Loading information...")
 	if err != nil {
 		return fmt.Errorf("could not start spinner: %w", err)
@@ -133,6 +130,7 @@ func processShows(
 	showsGroupedByFolder := map[string][]*show{}
 
 	for destination, entries := range folders {
+		showsGroupedByFolder[destination] = []*show{}
 		for _, entry := range entries {
 			if nameFilter != "" {
 				if !strings.Contains(strings.ToLower(entry.Name()), strings.ToLower(nameFilter)) {
@@ -140,7 +138,7 @@ func processShows(
 				}
 			}
 			s := &show{
-				sftp:      svc.SFTP.Client,
+				readDir:   svc.SFTP.Client.ReadDir,
 				RemoteDir: destination,
 				Name:      entry.Name(),
 			}
@@ -148,10 +146,8 @@ func processShows(
 			shows = append(shows, s)
 		}
 	}
-	if err := eg.Wait(); err != nil {
-		return err
-	}
 
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, 0)
 	for _, show := range shows {
 		eg.Go(func() error {
 			err := show.loadSeasons(ctx)
@@ -194,7 +190,8 @@ func printShows(out io.Writer, showsGroupedByFolder map[string][]*show) {
 
 	shows := []*show{}
 
-	for folder, showGroup := range showsGroupedByFolder {
+	for _, folder := range slices.Sorted(maps.Keys(showsGroupedByFolder)) {
+		showGroup := showsGroupedByFolder[folder]
 		filesCount := len(showGroup)
 		lw.AppendItem(fmt.Sprintf("%s (%d result%s)",
 			filepath.Clean(folder),
@@ -256,8 +253,8 @@ const (
 )
 
 type show struct {
-	mu   sync.Mutex
-	sftp *sftp.Client
+	mu      sync.Mutex
+	readDir func(string) ([]fs.FileInfo, error)
 
 	RemoteDir string
 	Name      string
@@ -275,15 +272,12 @@ type season struct {
 func (s *show) loadSeasons(ctx context.Context) error {
 	showPath := filepath.Join(s.RemoteDir, s.Name)
 
-	showEntries, err := s.sftp.ReadDir(showPath)
+	showEntries, err := readDirectoryWithRetry(ctx, s.readDir, showPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to read show directory %s: %w", showPath, err)
 	}
 
-	sortSeasons(showEntries)
-
-	eg := errgroup.Group{}
-	eg.SetLimit(8) // Limit concurrent reads to avoid exhausting file descriptors.
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, maxConcurrentReadsPerShow)
 
 	hasBackgroundImageFile := false
 	hasPosterImageFile := false
@@ -307,7 +301,7 @@ func (s *show) loadSeasons(ctx context.Context) error {
 				return nil
 			}
 
-			if !strings.HasPrefix(showEntryName, "Season") {
+			if !strings.HasPrefix(showEntryName, "Season") || showEntry.Mode().IsRegular() {
 				return nil
 			}
 
@@ -315,7 +309,7 @@ func (s *show) loadSeasons(ctx context.Context) error {
 
 			seasonPath := filepath.Join(showPath, showEntry.Name())
 
-			seasonEntries, err := readDirectoryWithRetry(ctx, s.sftp.ReadDir, seasonPath)
+			seasonEntries, err := readDirectoryWithRetry(ctx, s.readDir, seasonPath)
 			if err != nil {
 				return fmt.Errorf("failed to read season directory %s: %w", seasonPath, err)
 			}
@@ -327,11 +321,7 @@ func (s *show) loadSeasons(ctx context.Context) error {
 			hasSeasonPosterImageFile := false
 			for _, seasonEntry := range seasonEntries {
 				seasonEntryName := seasonEntry.Name()
-				// FIXME: Poster detection should be based on the exact season number.
-				isSeasonPoster :=
-					(strings.HasPrefix(seasonEntryName, "Season") && strings.HasSuffix(seasonEntryName, ".jpg")) ||
-						seasonEntryName == "season-specials-poster.jpg"
-				if isSeasonPoster {
+				if isSeasonPoster(showEntryName, seasonEntryName) {
 					seasonFiles = append(seasonFiles, seasonEntryName)
 					hasSeasonPosterImageFile = true
 				} else if isVideoFile(seasonEntryName) {
@@ -356,8 +346,13 @@ func (s *show) loadSeasons(ctx context.Context) error {
 		return err
 	}
 
+	// Filled concurrently, so the order has to be restored.
+	slices.Sort(s.Files)
 	slices.SortFunc(s.Seasons, func(i, j *season) int {
-		return cmp.Compare(i.Name, j.Name)
+		return cmp.Or(
+			cmp.Compare(seasonNumber(i.Name), seasonNumber(j.Name)),
+			cmp.Compare(i.Name, j.Name),
+		)
 	})
 
 	if hasBackgroundImageFile && hasPosterImageFile && hasAllSeasonPosterImageFiles {
@@ -369,6 +364,31 @@ func (s *show) loadSeasons(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+var (
+	seasonDirectoryRegexp = regexp.MustCompile(`^Season \d+$`)
+	seasonPosterRegexp    = regexp.MustCompile(`^Season ?(\d+)\.jpg$`)
+)
+
+// isSeasonPoster reports whether fileName is the poster of the season stored in given directory,
+// e.g. "Season01.jpg" in "Season 1", or "season-specials-poster.jpg" in "Season 0".
+func isSeasonPoster(directoryName, fileName string) bool {
+	if !seasonDirectoryRegexp.MatchString(directoryName) {
+		return false
+	}
+	number := seasonNumber(directoryName)
+	if number == 0 && fileName == "season-specials-poster.jpg" {
+		return true
+	}
+
+	poster := seasonPosterRegexp.FindStringSubmatch(fileName)
+	if poster == nil {
+		return false
+	}
+	posterNumber, _ := strconv.Atoi(poster[1])
+
+	return posterNumber == number
 }
 
 func isVideoFile(name string) bool {
@@ -388,11 +408,8 @@ func sortShows(shows []*show) {
 	})
 }
 
-func sortSeasons(seasons []fs.FileInfo) {
-	slices.SortFunc(seasons, func(i, j fs.FileInfo) int {
-		a, _ := strconv.Atoi(strings.Replace(i.Name(), "Season ", "", 1))
-		b, _ := strconv.Atoi(strings.Replace(j.Name(), "Season ", "", 1))
-
-		return cmp.Compare(a, b)
-	})
+// seasonNumber returns the number of given season directory, or 0 if its name has none.
+func seasonNumber(directoryName string) int {
+	number, _ := strconv.Atoi(strings.TrimPrefix(directoryName, "Season "))
+	return number
 }

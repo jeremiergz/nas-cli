@@ -13,7 +13,6 @@ import (
 
 	"github.com/pkg/sftp"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
@@ -32,6 +31,9 @@ const (
 	directoryReadRetries      = 3
 	initialDirectoryRetryWait = 100 * time.Millisecond
 	maxDirectoryRetryWait     = time.Second
+
+	// Number of directories to read at once for a single show, to avoid exhausting the server's file descriptors.
+	maxConcurrentReadsPerShow = 8
 )
 
 func New() *cobra.Command {
@@ -44,7 +46,7 @@ func New() *cobra.Command {
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			err := svc.SFTP.Connect()
 			if err != nil {
-				return err
+				return fmt.Errorf("failed to connect to SFTP server: %w", err)
 			}
 
 			return nil
@@ -129,16 +131,19 @@ func isRetryableDirectoryReadError(err error) bool {
 func listFolders(ctx context.Context, targets []string) (map[string][]fs.FileInfo, error) {
 	mu := sync.Mutex{}
 
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, 0)
 
 	folders := map[string][]fs.FileInfo{}
 	for _, folder := range targets {
 		eg.Go(func() error {
-			entries, err := svc.SFTP.Client.ReadDir(folder)
+			entries, err := readDirectoryWithRetry(ctx, svc.SFTP.Client.ReadDir, folder)
 			if err != nil {
-				return err
+				return fmt.Errorf("failed to read directory %s: %w", folder, err)
 			}
+			// Files such as .DS_Store are neither movies nor shows.
+			entries = slices.DeleteFunc(entries, func(entry fs.FileInfo) bool {
+				return entry.Mode().IsRegular()
+			})
 			mu.Lock()
 			folders[folder] = entries
 			mu.Unlock()

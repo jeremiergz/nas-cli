@@ -6,20 +6,18 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"github.com/pkg/sftp"
 	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
-	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -75,9 +73,6 @@ func processMovies(
 	folders map[string][]fs.FileInfo,
 	nameFilter string,
 ) error {
-	eg, _ := errgroup.WithContext(ctx)
-	eg.SetLimit(cmdutil.MaxConcurrentGoroutines)
-
 	spinner, err := cmdutil.StartSpinner("Loading information...")
 	if err != nil {
 		return fmt.Errorf("could not start spinner: %w", err)
@@ -96,7 +91,7 @@ func processMovies(
 				}
 			}
 			m := &movie{
-				sftp:      svc.SFTP.Client,
+				readDir:   svc.SFTP.Client.ReadDir,
 				RemoteDir: destination,
 				Name:      entry.Name(),
 			}
@@ -104,10 +99,8 @@ func processMovies(
 			movies = append(movies, m)
 		}
 	}
-	if err := eg.Wait(); err != nil {
-		return err
-	}
 
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, 0)
 	for _, movie := range movies {
 		eg.Go(func() error {
 			err := movie.loadFiles(ctx)
@@ -150,7 +143,8 @@ func printMovies(out io.Writer, moviesGroupedByFolder map[string][]*movie) {
 
 	movies := []*movie{}
 
-	for folder, movieGroup := range moviesGroupedByFolder {
+	for _, folder := range slices.Sorted(maps.Keys(moviesGroupedByFolder)) {
+		movieGroup := moviesGroupedByFolder[folder]
 		filesCount := len(movieGroup)
 		lw.AppendItem(fmt.Sprintf("%s (%d result%s)",
 			filepath.Clean(folder),
@@ -199,7 +193,7 @@ const (
 )
 
 type movie struct {
-	sftp *sftp.Client
+	readDir func(string) ([]fs.FileInfo, error)
 
 	RemoteDir string
 	Name      string
@@ -210,9 +204,9 @@ type movie struct {
 func (m *movie) loadFiles(ctx context.Context) error {
 	moviePath := filepath.Join(m.RemoteDir, m.Name)
 
-	movieEntries, err := readDirectoryWithRetry(ctx, m.sftp.ReadDir, moviePath)
+	movieEntries, err := readDirectoryWithRetry(ctx, m.readDir, moviePath)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to read movie directory %s: %w", moviePath, err)
 	}
 
 	sortFiles(movieEntries)
@@ -223,7 +217,7 @@ func (m *movie) loadFiles(ctx context.Context) error {
 
 	for _, movieEntry := range movieEntries {
 		movieEntryName := movieEntry.Name()
-		if slices.Contains(util.AcceptedVideoExtensions, strings.ToLower(filepath.Ext(movieEntryName)[1:])) {
+		if isVideoFile(movieEntryName) {
 			hasMovieFile = true
 		}
 		if movieEntryName == "background.jpg" {
