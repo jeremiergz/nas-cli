@@ -24,11 +24,11 @@ var (
 
 func newAnimeCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "animes <assets>",
+		Use:     "animes [directory]",
 		Aliases: []string{"anime", "ani", "a"},
 		Short:   animeDesc,
 		Long:    animeDesc + ".",
-		Args:    cobra.MaximumNArgs(0),
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processShows(cmd.Context(), cmd.OutOrStdout(), media.KindAnime)
 			if err != nil {
@@ -39,19 +39,16 @@ func newAnimeCmd() *cobra.Command {
 		},
 	}
 
-	cmd.MarkFlagDirname("assets")
-	cmd.MarkFlagFilename("assets")
-
 	return cmd
 }
 
 func newTVShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "tvshows <assets>",
+		Use:     "tvshows [directory]",
 		Aliases: []string{"tvshow", "tv", "t"},
 		Short:   tvShowDesc,
 		Long:    tvShowDesc + ".",
-		Args:    cobra.MinimumNArgs(0),
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processShows(cmd.Context(), cmd.OutOrStdout(), media.KindTVShow)
 			if err != nil {
@@ -61,9 +58,6 @@ func newTVShowCmd() *cobra.Command {
 			return nil
 		},
 	}
-
-	cmd.MarkFlagDirname("assets")
-	cmd.MarkFlagFilename("assets")
 
 	return cmd
 }

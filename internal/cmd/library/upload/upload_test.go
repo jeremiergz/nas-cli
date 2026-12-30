@@ -48,3 +48,13 @@ func Test_SortBy_Set(t *testing.T) {
 	var sortBy SortBy
 	assert.ErrorContains(t, sortBy.Set("size"), "must be one of")
 }
+
+func Test_Subcommands_Accept_A_Directory(t *testing.T) {
+	cmd := New()
+	for _, name := range []string{"animes", "movies", "tvshows"} {
+		subCmd, args, err := cmd.Find([]string{name, "directory"})
+		require.NoError(t, err)
+		assert.NoError(t, subCmd.ValidateArgs(args), name)
+		assert.Error(t, subCmd.ValidateArgs([]string{"first", "second"}), name)
+	}
+}

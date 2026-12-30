@@ -55,8 +55,6 @@ func newMovieCmd() *cobra.Command {
 		},
 	}
 
-	cmd.MarkFlagDirname("directory")
-
 	return cmd
 }
 

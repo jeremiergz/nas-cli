@@ -22,11 +22,11 @@ var (
 
 func newMovieCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "movies <assets>",
+		Use:     "movies [directory]",
 		Aliases: []string{"movie", "mov", "m"},
 		Short:   movieDesc,
 		Long:    movieDesc + ".",
-		Args:    cobra.MaximumNArgs(0),
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processMovies(cmd.Context(), cmd.OutOrStdout())
 			if err != nil {
@@ -37,8 +37,6 @@ func newMovieCmd() *cobra.Command {
 		},
 	}
 
-	cmd.MarkFlagDirname("assets")
-	cmd.MarkFlagFilename("assets")
 	// Must be set before VarP, which records the current value as the default.
 	flagSortBy = SortByYear
 	cmd.Flags().VarP(&flagSortBy, "sort-by", "s", "sort results by: year|name")

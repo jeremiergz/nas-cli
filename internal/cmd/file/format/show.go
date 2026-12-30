@@ -64,7 +64,6 @@ func newShowCmd() *cobra.Command {
 		},
 	}
 
-	cmd.MarkFlagDirname("directory")
 	cmd.Flags().StringArrayVarP(&showNames, "name", "n", nil, "override show name")
 
 	return cmd
