@@ -43,7 +43,7 @@ reports problems: run `mise x -- hk fix` to apply the available fixes, and
 
 ## Authors
 
-- [**Jeremie Rodriguez**](https://github.com/jeremiergz) &lt;[contact@jeremierodriguez.com](mailto:contact@jeremierodriguez.com)&gt; - Main developer
+- [**Jeremie Rodriguez**](https://github.com/jeremiergz) - Main developer
 
 ## License
 
