@@ -1,5 +1,18 @@
 version: "2"
 
 linters:
+  default: none
   enable:
+    - errcheck
+    - govet
+    - ineffassign
     - modernize
+    - staticcheck
+    - unused
+  settings:
+    errcheck:
+      exclude-functions:
+        # Nothing useful can be done when the terminal cannot be written to.
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
