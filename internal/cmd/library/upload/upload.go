@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +40,6 @@ var (
 	yes         bool
 
 	remoteDirWithLowestUsage string
-	remoteDiskUsageStats     map[string]int
 	remoteFolders            []string
 
 	selectedCommand string
@@ -102,15 +102,21 @@ func New() *cobra.Command {
 				return fmt.Errorf("failed to connect to SFTP server: %w", err)
 			}
 
+			var foldersKey string
 			switch selectedCommand {
 			case "animes":
-				remoteFolders = viper.GetStringSlice(config.KeySCPDestAnimesPaths)
+				foldersKey = config.KeySCPDestAnimesPaths
 
 			case "movies":
-				remoteFolders = viper.GetStringSlice(config.KeySCPDestMoviesPaths)
+				foldersKey = config.KeySCPDestMoviesPaths
 
 			case "tvshows":
-				remoteFolders = viper.GetStringSlice(config.KeySCPDestTVShowsPaths)
+				foldersKey = config.KeySCPDestTVShowsPaths
+			}
+
+			remoteFolders = viper.GetStringSlice(foldersKey)
+			if len(remoteFolders) == 0 {
+				return fmt.Errorf("%s configuration entry is missing", foldersKey)
 			}
 
 			err = setRemoteDiskUsageStats(remoteFolders)
@@ -159,20 +165,24 @@ func New() *cobra.Command {
 	return cmd
 }
 
+// setRemoteDiskUsageStats finds which of given remote paths is on the least used storage pool.
 func setRemoteDiskUsageStats(paths []string) error {
-	remoteDiskUsageStats = make(map[string]int, len(paths))
 	raw, err := svc.SFTP.SendCommands("zpool list")
 	if err != nil {
-		return fmt.Errorf("unable to get remote disk usage: %v", err)
+		return fmt.Errorf("unable to get remote disk usage: %w", err)
 	}
 
-	lowestUsage := 100
+	pools, err := parsePoolsUsage(string(raw))
+	if err != nil {
+		return err
+	}
+
+	lowestUsage := math.MaxInt
 	for _, path := range paths {
-		usage, err := getDiskUsage(string(raw), path)
+		usage, err := getDiskUsage(pools, path)
 		if err != nil {
 			return err
 		}
-		remoteDiskUsageStats[path] = usage
 		if usage < lowestUsage {
 			remoteDirWithLowestUsage = path
 			lowestUsage = usage
@@ -182,47 +192,46 @@ func setRemoteDiskUsageStats(paths []string) error {
 	return nil
 }
 
-func getDiskUsage(str, path string) (percentage int, err error) {
-	found := false
-	lines := strings.SplitSeq(str, "\n")
-	for line := range lines {
-		usageRegexp := regexp.MustCompile(`(?P<Pool>[a-zA-Z0-9-_]+)(?:\s+.+)(?:\d+%\s+)(?P<Percentage>\d+)(?:%)(?:.+)$`)
+// Matches a line of "zpool list", whose last percentages are the fragmentation and the used capacity.
+var poolUsageRegexp = regexp.MustCompile(`^\s*(?P<Pool>[a-zA-Z0-9-_]+)\s+.+\d+%\s+(?P<Percentage>\d+)%.+$`)
 
-		allMatches := usageRegexp.FindAllStringSubmatch(line, -1)
-		if len(allMatches) == 0 {
+// parsePoolsUsage returns the used capacity of each pool in the output of "zpool list", as a percentage.
+func parsePoolsUsage(output string) (map[string]int, error) {
+	pools := map[string]int{}
+	for line := range strings.Lines(output) {
+		matches := poolUsageRegexp.FindStringSubmatch(strings.TrimSpace(line))
+		if matches == nil {
 			continue
 		}
-
-		matches := allMatches[len(allMatches)-1]
-
-		if len(matches) != 3 {
-			continue
+		percentage, err := strconv.Atoi(matches[2])
+		if err != nil {
+			return nil, fmt.Errorf("could not parse usage percentage: %w", err)
 		}
+		pools[matches[1]] = percentage
+	}
+	return pools, nil
+}
 
-		poolIndex := usageRegexp.SubexpIndex("Pool")
-		if poolIndex == -1 {
-			return 0, fmt.Errorf("could not determine pool")
-		}
-		pool := matches[poolIndex]
-		if strings.Contains(path, pool) {
-			found = true
-			percentageIndex := usageRegexp.SubexpIndex("Percentage")
-			if percentageIndex == -1 {
-				return 0, fmt.Errorf("could not determine usage percentage")
-			}
-			percentage, err = strconv.Atoi(matches[percentageIndex])
-			if err != nil {
-				return 0, fmt.Errorf("could not parse usage percentage: %w", err)
-			}
-			break
+// getDiskUsage returns the usage of the pool that holds given path. A pool named after one of the path's
+// directories is preferred, otherwise the longest pool name found in the path is used.
+func getDiskUsage(pools map[string]int, path string) (percentage int, err error) {
+	for directory := range strings.SplitSeq(path, "/") {
+		if usage, ok := pools[directory]; ok {
+			return usage, nil
 		}
 	}
 
-	if !found {
+	bestPool := ""
+	for pool := range pools {
+		if strings.Contains(path, pool) && len(pool) > len(bestPool) {
+			bestPool = pool
+		}
+	}
+	if bestPool == "" {
 		return 0, fmt.Errorf("could not find pool for path %s", path)
 	}
 
-	return percentage, nil
+	return pools[bestPool], nil
 }
 
 type upload struct {
