@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -37,17 +36,12 @@ func New() *cobra.Command {
 		Long:    cleanDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
-			_, err := exec.LookPath(cmdutil.CommandSubsync)
-			if err != nil {
-				return fmt.Errorf("command not found: %s", cmdutil.CommandSubsync)
-			}
-
 			selectedDir := "."
 			if len(args) > 0 {
 				selectedDir = args[0]
 			}
 
-			err = fsutil.InitializeWorkingDir(selectedDir)
+			err := fsutil.InitializeWorkingDir(selectedDir)
 			if err != nil {
 				return err
 			}
