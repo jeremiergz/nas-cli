@@ -3,6 +3,7 @@ package tmdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -197,6 +198,10 @@ func (s *Service) request(ctx context.Context, path string) ([]byte, error) {
 
 		resp, err := s.client.Do(req)
 		if err != nil {
+			// The URL holds the API key, so only the cause is reported.
+			if urlErr, ok := errors.AsType[*url.Error](err); ok {
+				err = urlErr.Err
+			}
 			return nil, fmt.Errorf("failed to request TMDB: %w", err)
 		}
 

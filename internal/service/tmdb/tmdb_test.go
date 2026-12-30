@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"strings"
 	"testing"
 	"time"
 )
@@ -267,5 +268,18 @@ func TestHasAllEpisodes(t *testing.T) {
 				t.Errorf("hasAllEpisodes() = %t, want %t", got, test.want)
 			}
 		})
+	}
+}
+
+func TestRequestErrorDoesNotExposeAPIKey(t *testing.T) {
+	service := NewService("secret-key")
+	service.baseURL = "http://127.0.0.1:0"
+
+	_, err := service.request(t.Context(), "/tv/1")
+	if err == nil {
+		t.Fatal("request() error = nil, want connection error")
+	}
+	if strings.Contains(err.Error(), "secret-key") {
+		t.Errorf("request() error = %q, want it without the API key", err)
 	}
 }
