@@ -56,10 +56,13 @@ func New() *cobra.Command {
 				"shows",
 			}
 
-			selectedOption, _ := pterm.DefaultInteractiveSelect.
+			selectedOption, selectErr := pterm.DefaultInteractiveSelect.
 				WithDefaultText("Select media type").
 				WithOptions(options).
 				Show()
+			if selectErr != nil {
+				return fmt.Errorf("failed to select media type: %w", selectErr)
+			}
 
 			var subCmd *cobra.Command
 			switch selectedOption {
@@ -68,6 +71,8 @@ func New() *cobra.Command {
 
 			case "shows":
 				subCmd = newShowCmd()
+			default:
+				return fmt.Errorf("unknown media type %q", selectedOption)
 			}
 
 			fmt.Fprintln(out)
