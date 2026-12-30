@@ -26,15 +26,13 @@ import (
 )
 
 var (
-	cleanDesc         = "Clean tracks using MKVPropEdit tool"
-	delete            bool
-	dryRun            bool
-	languageRegions   []string
-	maxParallel       int
-	subtitleExtension string
-	subtitleLanguages []string
-	videoExtensions   []string
-	yes               bool
+	cleanDesc       = "Clean tracks using MKVPropEdit tool"
+	delete          bool
+	dryRun          bool
+	languageRegions []string
+	maxParallel     int
+	videoExtensions []string
+	yes             bool
 
 	shouldOverrideLanguageRegions bool
 
@@ -137,10 +135,6 @@ func New() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
 	cmd.Flags().StringArrayVar(&languageRegions, "lang-region", nil, "override default language regions")
 	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means no limit")
-	cmd.Flags().StringArrayVarP(&subtitleLanguages, "language", "l", []string{"eng", "fre"}, "language tracks to merge")
-	_ = cmd.Flags().MarkDeprecated("language", "it has no effect")
-	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")
-	_ = cmd.Flags().MarkDeprecated("sub-ext", "it has no effect")
 	cmd.Flags().StringArrayVarP(&videoExtensions, "video-ext", "e", util.AcceptedVideoExtensions, "filter video files by extension")
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 
