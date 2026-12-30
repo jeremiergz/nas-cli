@@ -45,6 +45,9 @@ const (
 	// FileMode is the default mode to apply to files.
 	FileMode os.FileMode = 0644
 
+	// SecretFileMode is the mode for files holding credentials, readable by their owner only.
+	SecretFileMode os.FileMode = 0600
+
 	KeyNASFQDN             string = "nas.fqdn"
 	KeyPlexAPIURL          string = "plex.api.url"
 	KeyPlexAPIToken        string = "plex.api.token"
@@ -113,7 +116,8 @@ func init() {
 		viper.AutomaticEnv()
 		if err := viper.ReadInConfig(); err != nil {
 			if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
-				panic(err)
+				fmt.Fprintf(os.Stderr, "error: could not read configuration file: %v\n", err)
+				os.Exit(1)
 			}
 		}
 
@@ -284,18 +288,28 @@ func Save() error {
 		},
 	}
 
-	file, err := os.Create(filepath.Join(Dir, Filename))
+	// The file holds API tokens, so it is only readable by its owner.
+	file, err := os.OpenFile(filepath.Join(Dir, Filename), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, SecretFileMode)
 	if err != nil {
-		return fmt.Errorf("could not open file for write: %v", err)
+		return fmt.Errorf("could not open file for write: %w", err)
 	}
 	defer file.Close()
+
+	if err := file.Chmod(SecretFileMode); err != nil {
+		return fmt.Errorf("could not restrict configuration permissions: %w", err)
+	}
 
 	yamlEncoder := yaml.NewEncoder(file)
 	yamlEncoder.SetIndent(2)
 
-	err = yamlEncoder.Encode(cfg)
-	if err != nil {
-		return fmt.Errorf("could not write configuration: %v", err)
+	if err := yamlEncoder.Encode(cfg); err != nil {
+		return fmt.Errorf("could not write configuration: %w", err)
+	}
+	if err := yamlEncoder.Close(); err != nil {
+		return fmt.Errorf("could not write configuration: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("could not save configuration: %w", err)
 	}
 
 	return nil
