@@ -112,6 +112,7 @@ func (f *file) SetFilePath(path string) {
 	f.basename = filepath.Base(path)
 	f.extension = strings.TrimPrefix(filepath.Ext(path), ".")
 	f.filePath = path
+	f.subtitles = nil
 }
 
 func (f *file) Subtitles(languages ...string) map[string][]Subtitle {
