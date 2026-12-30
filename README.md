@@ -21,10 +21,12 @@ CLI application for managing my NAS.
 
 - [golang](https://go.dev) `>=1.27` - _programming language_
 - [mise](https://mise.jdx.dev) - _tool and task runner_
+- [golangci-lint](https://golangci-lint.run) - _linter, installed by mise_
+- [hk](https://hk.jdx.dev) - _Git hook manager, installed by mise_
 
 ## Development tasks
 
-Run `mise install` to install the configured Go and golangci-lint versions. Use
+Run `mise install` to install the configured Go, golangci-lint and hk versions. Use
 `mise run` or `mise run default` to build the CLI; `mise run build-all` builds all
 supported platforms; `mise run clean` removes
 build and coverage output; `mise run lint` runs golangci-lint; `mise run test`,
@@ -32,6 +34,12 @@ build and coverage output; `mise run lint` runs golangci-lint; `mise run test`,
 `mise run coverage-html` run tests and generate coverage output; `mise run release`
 creates and pushes the next release tag after confirmation, and requires a clean
 `main` that is not behind `origin/main`.
+
+`mise install` also installs a Git pre-commit hook, configured in [hk.pkl](hk.pkl). It
+checks staged files for whitespace errors, merge conflict markers and private keys, and
+runs `gofmt`, `go mod tidy`, the linter and the tests when Go files change. It only
+reports problems: run `mise x -- hk fix` to apply the available fixes, and
+`mise x -- hk check --all` to run the same checks on the whole repository.
 
 ## Authors
 

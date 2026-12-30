@@ -1,0 +1,40 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+min_hk_version = "2.19.0"
+
+local go_files = List("**/*.go", "go.mod", "go.sum")
+
+local all_steps = new Mapping<String, Step> {
+  ["trailing-whitespace"] = Builtins.trailing_whitespace
+  ["newlines"] = Builtins.newlines
+  ["merge-conflict"] = Builtins.check_merge_conflict
+  ["private-key"] = Builtins.detect_private_key
+  ["go-fmt"] = Builtins.go_fmt
+  ["go-mod-tidy"] = Builtins.gomod_tidy
+  ["lint"] {
+    glob = go_files + List(".golangci.yml")
+    check = "mise run lint"
+  }
+  ["test"] {
+    glob = go_files + List("**/testdata/**")
+    check = "mise run test"
+  }
+}
+
+hooks {
+  // Only report problems: `hk fix` applies the fixes.
+  ["pre-commit"] {
+    fix = false
+    // Check what is being committed, not the rest of the working tree.
+    stash = "git"
+    steps = all_steps
+  }
+  ["check"] {
+    steps = all_steps
+  }
+  ["fix"] {
+    fix = true
+    steps = all_steps
+  }
+}
