@@ -231,23 +231,47 @@ func isImageFileName(name string) bool {
 	return slices.Contains(image.ValidExtensions, extension)
 }
 
-// listBaseImageFiles lists the background and poster images named exactly "<referenceName>.background" (or ".bg")
-// and "<referenceName>.poster" (or ".pt") in dir.
-func listBaseImageFiles(dir, referenceName string) (imageFiles []*image.Image, err error) {
+// imageLister lists image files, reading each directory only once.
+type imageLister map[string][]string
+
+// fileNames returns the names of the image files in dir.
+func (l imageLister) fileNames(dir string) ([]string, error) {
+	if names, ok := l[dir]; ok {
+		return names, nil
+	}
+
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read directory: %w", err)
 	}
 
+	names := []string{}
 	for _, file := range files {
-		if file.IsDir() || !isImageFileName(file.Name()) {
+		if !file.IsDir() && isImageFileName(file.Name()) {
+			names = append(names, file.Name())
+		}
+	}
+	l[dir] = names
+
+	return names, nil
+}
+
+// baseImages lists the background and poster images named exactly "<referenceName>.background" (or ".bg")
+// and "<referenceName>.poster" (or ".pt") in dir.
+func (l imageLister) baseImages(dir, referenceName string) (imageFiles []*image.Image, err error) {
+	names, err := l.fileNames(dir)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, name := range names {
+		suffix, ok := strings.CutPrefix(strings.TrimSuffix(name, filepath.Ext(name)), referenceName)
+		if !ok {
 			continue
 		}
 
-		fileName := strings.TrimSuffix(file.Name(), filepath.Ext(file.Name()))
-		filePath := filepath.Join(dir, file.Name())
-
-		switch strings.TrimPrefix(fileName, referenceName) {
+		filePath := filepath.Join(dir, name)
+		switch suffix {
 		case ".background", ".bg":
 			imageFiles = append(imageFiles, image.New("background", filePath, image.KindBackground))
 		case ".poster", ".pt":

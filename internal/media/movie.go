@@ -153,6 +153,7 @@ func listMoviesWithParser(
 	if err != nil {
 		return nil, err
 	}
+	images := imageLister{}
 	movies := []*Movie{}
 	for _, path := range toProcess {
 		basename := filepath.Base(path)
@@ -169,7 +170,7 @@ func listMoviesWithParser(
 		}
 
 		referenceName := strings.TrimSuffix(basename, filepath.Ext(basename))
-		baseImages, err := listBaseImageFiles(filepath.Dir(filePath), referenceName)
+		baseImages, err := images.baseImages(filepath.Dir(filePath), referenceName)
 		if err != nil {
 			return nil, fmt.Errorf("failed to list movie images for %s: %w", referenceName, err)
 		}

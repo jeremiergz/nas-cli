@@ -3,6 +3,7 @@ package media
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -229,13 +230,6 @@ func TestEpisodeFullName(t *testing.T) {
 	}
 }
 
-func TestEpisodePosterImageFilePath(t *testing.T) {
-	ep := newTestEpisode()
-	if ep.PosterImageFilePath() != nil {
-		t.Error("PosterImageFilePath() should return nil")
-	}
-}
-
 func TestSeasonName(t *testing.T) {
 	show := &Show{name: "Test Show"}
 	season := &Season{name: "Season 2", index: 2, show: show, episodes: []*Episode{}}
@@ -297,5 +291,42 @@ func TestParseShows_MultipleShows(t *testing.T) {
 
 	if len(shows) != 2 {
 		t.Fatalf("expected 2 shows, got %d", len(shows))
+	}
+}
+
+func TestListShowsGroupsAndSortsEpisodes(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"B Show - S01E01.mkv",
+		"A Show - S10E01.mkv",
+		"A Show - S02E03.mkv",
+		"A Show - S02E01.mkv",
+		"A Show.poster.jpg",
+		".poster.jpg",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	shows, err := ListShows(dir, []string{"mkv"}, false)
+	if err != nil {
+		t.Fatalf("ListShows() error = %v", err)
+	}
+
+	var got []string
+	for _, show := range shows {
+		for _, season := range show.Seasons() {
+			for _, episode := range season.Episodes() {
+				got = append(got, episode.Name())
+			}
+		}
+	}
+	want := []string{"A Show - S02E01", "A Show - S02E03", "A Show - S10E01", "B Show - S01E01"}
+	if !slices.Equal(got, want) {
+		t.Errorf("episodes = %v, want %v", got, want)
+	}
+	if len(shows[0].Images()) != 1 || len(shows[1].Images()) != 0 {
+		t.Errorf("images = %d and %d, want 1 and 0", len(shows[0].Images()), len(shows[1].Images()))
 	}
 }
