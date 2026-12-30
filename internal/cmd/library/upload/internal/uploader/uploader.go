@@ -12,7 +12,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/spf13/viper"
@@ -104,25 +103,18 @@ func (p *process) Run(ctx context.Context) error {
 		return err
 	}
 
-	refreshInterval := cmdutil.RefreshInterval()
-	go func() {
-		for !p.tracker.IsDone() {
-			progress, err := getRsyncProgress(bufOut.StringAndReset())
-			if err == nil {
-				// Keep the progress under 99 because the last 1% is for changing permissions.
-				if progress > 1 && progress <= 99 {
-					p.tracker.SetValue(int64(progress))
-				}
-			}
-			time.Sleep(refreshInterval)
+	cmdutil.WatchProgress(p.tracker, bufOut, func(output string) {
+		// Keep the progress under 99 because the last 1% is for changing permissions.
+		if progress, err := getRsyncProgress(output); err == nil && progress > 1 && progress <= 99 {
+			p.tracker.SetValue(int64(progress))
 		}
-	}()
+	})
 
 	if err := rsync.Wait(); err != nil {
 		p.tracker.MarkAsErrored()
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to run Rsync: %w", err),
-			bufOut.String(),
+			bufOut.Messages(),
 			bufErr.String(),
 		)
 	}

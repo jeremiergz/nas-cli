@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -98,25 +97,19 @@ func (p *process) Run(ctx context.Context) error {
 		return err
 	}
 
-	refreshInterval := cmdutil.RefreshInterval()
-	go func() {
-		originalMessage := p.tracker.Message[:(len(p.tracker.Message) - 12)] // Remove margin from the message.
-		for !p.tracker.IsDone() {
-			progress, points, err := getSubsyncProgress(bufOut.String())
-			if err == nil {
-				p.tracker.SetValue(int64(progress))
-				p.tracker.UpdateMessage(fmt.Sprintf("%s %s points ", originalMessage, formatPoints(points)))
-			}
-			bufOut.Reset()
-			time.Sleep(refreshInterval)
+	originalMessage := p.tracker.Message[:(len(p.tracker.Message) - 12)] // Remove margin from the message.
+	cmdutil.WatchProgress(p.tracker, bufOut, func(output string) {
+		if progress, points, err := getSubsyncProgress(output); err == nil {
+			p.tracker.SetValue(int64(progress))
+			p.tracker.UpdateMessage(fmt.Sprintf("%s %s points ", originalMessage, formatPoints(points)))
 		}
-	}()
+	})
 
 	if err := subsync.Wait(); err != nil {
 		p.tracker.MarkAsErrored()
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to run Subsync: %w", err),
-			bufOut.String(),
+			bufOut.Messages(),
 			bufErr.String(),
 		)
 	}

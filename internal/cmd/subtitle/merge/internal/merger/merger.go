@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -90,24 +89,18 @@ func (p *process) Run(ctx context.Context) error {
 		return errors.Join(fmt.Errorf("failed to start MKVMerge: %w", err), restoreBackups(backups))
 	}
 
-	refreshInterval := cmdutil.RefreshInterval()
-	go func() {
-		for !p.tracker.IsDone() {
-			progress, err := cmdutil.GetMKVMergeProgress(bufOut.String())
-			if err == nil {
-				p.tracker.SetValue(int64(progress))
-			}
-			bufOut.Reset()
-			time.Sleep(refreshInterval)
+	cmdutil.WatchProgress(p.tracker, bufOut, func(output string) {
+		if progress, err := cmdutil.GetMKVMergeProgress(output); err == nil {
+			p.tracker.SetValue(int64(progress))
 		}
-	}()
+	})
 
 	if err = merge.Wait(); err != nil {
 		p.tracker.MarkAsErrored()
 		return errors.Join(
 			util.ErrorFromStrings(
 				fmt.Errorf("failed to run MKVMerge: %w", err),
-				bufOut.String(),
+				bufOut.Messages(),
 				bufErr.String(),
 			),
 			restoreBackups(backups),

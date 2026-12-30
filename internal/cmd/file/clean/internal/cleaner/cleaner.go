@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -123,25 +122,17 @@ func (p *process) convertToMKV(ctx context.Context) error {
 		return err
 	}
 
-	refreshInterval := cmdutil.RefreshInterval()
-	go func() {
-		for !p.tracker.IsDone() {
-			progress, err := cmdutil.GetMKVMergeProgress(bufOut.String())
-			if err == nil {
-				if progress == 100 {
-					return
-				}
-				p.tracker.SetValue(int64(progress))
-			}
-			bufOut.Reset()
-			time.Sleep(refreshInterval)
+	cmdutil.WatchProgress(p.tracker, bufOut, func(output string) {
+		// Tracks remain to be cleaned after the conversion.
+		if progress, err := cmdutil.GetMKVMergeProgress(output); err == nil && progress < 100 {
+			p.tracker.SetValue(int64(progress))
 		}
-	}()
+	})
 
 	if err := convert.Wait(); err != nil {
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to convert file to MKV: %w", err),
-			bufOut.String(),
+			bufOut.Messages(),
 			bufErr.String(),
 		)
 	}
@@ -226,7 +217,7 @@ func (p *process) removePGSTracks(ctx context.Context) error {
 		_ = os.Remove(tmpFilePath)
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to remove PGS tracks: %w", err),
-			bufOut.String(),
+			bufOut.Messages(),
 			bufErr.String(),
 		)
 	}
@@ -347,7 +338,7 @@ func (p *process) cleanTracks(ctx context.Context) error {
 	if err != nil {
 		return util.ErrorFromStrings(
 			fmt.Errorf("failed to run MKVPropEdit: %w", err),
-			bufOut.String(),
+			bufOut.Messages(),
 			bufErr.String(),
 		)
 	}
@@ -375,7 +366,7 @@ func (p *process) getCharacteristics(ctx context.Context) (*mkvmergeIdentificati
 	if err != nil {
 		return nil, util.ErrorFromStrings(
 			fmt.Errorf("unable to retrieve characteristics: %w", err),
-			bufOut.String(),
+			bufOut.Messages(),
 			bufErr.String(),
 		)
 	}
