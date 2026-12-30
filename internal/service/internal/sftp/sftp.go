@@ -1,6 +1,8 @@
 package sftp
 
 import (
+	"errors"
+
 	"github.com/pkg/sftp"
 
 	sshsvc "github.com/jeremiergz/nas-cli/internal/service/internal/ssh"
@@ -15,7 +17,12 @@ func New() *Service {
 	return &Service{}
 }
 
+// Connect opens the SSH and SFTP connections. It does nothing when already connected.
 func (s *Service) Connect() error {
+	if s.Client != nil {
+		return nil
+	}
+
 	sshSvc := sshsvc.New()
 
 	err := sshSvc.Connect()
@@ -32,8 +39,7 @@ func (s *Service) Connect() error {
 	)
 
 	if err != nil {
-		sshSvc.Client.Close()
-		sftpClient.Close()
+		sshSvc.Disconnect()
 		return err
 	}
 
@@ -44,17 +50,21 @@ func (s *Service) Connect() error {
 }
 
 func (s *Service) Disconnect() error {
-	if s.ssh != nil {
-		if err := s.ssh.Disconnect(); err != nil {
-			return err
-		}
-	}
+	var err error
 	if s.Client != nil {
-		return s.Client.Close()
+		err = s.Client.Close()
+		s.Client = nil
 	}
-	return nil
+	if s.ssh != nil {
+		err = errors.Join(err, s.ssh.Disconnect())
+		s.ssh = nil
+	}
+	return err
 }
 
 func (s *Service) SendCommands(cmds ...string) ([]byte, error) {
+	if s.ssh == nil {
+		return nil, errors.New("not connected to SFTP server")
+	}
 	return s.ssh.SendCommands(cmds...)
 }

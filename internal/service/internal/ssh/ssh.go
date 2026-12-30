@@ -1,10 +1,11 @@
 package ssh
 
 import (
+	"errors"
 	"fmt"
-	"log"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 	"golang.org/x/crypto/ssh"
@@ -12,6 +13,9 @@ import (
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 )
+
+// connectTimeout bounds the TCP connection and SSH handshake.
+const connectTimeout = 15 * time.Second
 
 type Service struct {
 	Client *ssh.Client
@@ -48,12 +52,16 @@ func (s *Service) Connect() error {
 	if err != nil {
 		return fmt.Errorf("unable to parse private key: %v", err)
 	}
-	hostKeyCallback, _ := knownhosts.New(sshKnownHosts)
+	hostKeyCallback, err := knownhosts.New(sshKnownHosts)
+	if err != nil {
+		return fmt.Errorf("unable to read known hosts: %w", err)
+	}
 	sshConfig := &ssh.ClientConfig{
 		Auth: []ssh.AuthMethod{
 			ssh.PublicKeys(signer),
 		},
 		HostKeyCallback: hostKeyCallback,
+		Timeout:         connectTimeout,
 		User:            username,
 	}
 
@@ -68,16 +76,22 @@ func (s *Service) Connect() error {
 }
 
 func (s *Service) Disconnect() error {
-	if s.Client.Close() != nil {
-		return s.Client.Close()
+	if s.Client == nil {
+		return nil
 	}
-	return nil
+	err := s.Client.Close()
+	s.Client = nil
+	return err
 }
 
 func (s *Service) SendCommands(cmds ...string) ([]byte, error) {
+	if s.Client == nil {
+		return nil, errors.New("not connected to SSH server")
+	}
+
 	session, err := s.Client.NewSession()
 	if err != nil {
-		log.Fatal(err)
+		return nil, fmt.Errorf("failed to open SSH session: %w", err)
 	}
 	defer session.Close()
 
