@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -117,6 +118,59 @@ func ConvertToRequirements(ctx context.Context, images []*Image) error {
 	return eg.Wait()
 }
 
+// decodeWebP decodes a WebP image with the right colors.
+//
+// This is a workaround for golang.org/x/image/webp (as of v0.49.0), which makes lossy images look washed out. They store
+// limited range BT.601 colors, where black is 16 and white is 235, but the package returns them as if they were full
+// range. If a new version fixes this, colors would be corrected twice: use [webp.Decode] directly instead.
+func decodeWebP(r io.Reader) (image.Image, error) {
+	decoded, err := webp.Decode(r)
+	if err != nil {
+		return nil, err
+	}
+
+	switch img := decoded.(type) {
+	case *image.YCbCr:
+		return limitedRangeToNRGBA(img, func(int, int) uint8 { return 0xff }), nil
+	case *image.NYCbCrA:
+		return limitedRangeToNRGBA(&img.YCbCr, func(x, y int) uint8 { return img.A[img.AOffset(x, y)] }), nil
+	default:
+		// Lossless images are stored as RGB.
+		return decoded, nil
+	}
+}
+
+func limitedRangeToNRGBA(src *image.YCbCr, alphaAt func(x, y int) uint8) *image.NRGBA {
+	// The BT.601 factors are multiplied by 1<<16, to only use integers.
+	const (
+		luma        = 76309  // 255/219
+		redFromCr   = 104597 // 1.402 * 255/224
+		greenFromCb = 25675  // 0.344136 * 255/224
+		greenFromCr = 53279  // 0.714136 * 255/224
+		blueFromCb  = 132201 // 1.772 * 255/224
+	)
+	toUint8 := func(value int) uint8 {
+		return uint8(min(max((value+1<<15)>>16, 0), 0xff))
+	}
+
+	dst := image.NewNRGBA(src.Rect)
+	for y := src.Rect.Min.Y; y < src.Rect.Max.Y; y++ {
+		for x := src.Rect.Min.X; x < src.Rect.Max.X; x++ {
+			chroma := src.COffset(x, y)
+			l := (int(src.Y[src.YOffset(x, y)]) - 16) * luma
+			cb := int(src.Cb[chroma]) - 128
+			cr := int(src.Cr[chroma]) - 128
+
+			pixel := dst.Pix[dst.PixOffset(x, y):][:4]
+			pixel[0] = toUint8(l + cr*redFromCr)
+			pixel[1] = toUint8(l - cb*greenFromCb - cr*greenFromCr)
+			pixel[2] = toUint8(l + cb*blueFromCb)
+			pixel[3] = alphaAt(x, y)
+		}
+	}
+	return dst
+}
+
 // Converts the image file to meet the requirements of the media server (dimensions, format, DPI) depending on the kind
 // of image (background or poster).
 func convertImageFileToRequirements(ctx context.Context, src string, kind Kind) (string, error) {
@@ -156,7 +210,7 @@ func convertImageFileToRequirements(ctx context.Context, src string, kind Kind) 
 		shouldDeleteSourceFile = true
 
 	case "webp":
-		decoded, err = webp.Decode(srcFile)
+		decoded, err = decodeWebP(srcFile)
 		if err != nil {
 			return "", fmt.Errorf("failed to decode webp image file: %w", err)
 		}
