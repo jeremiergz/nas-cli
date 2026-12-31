@@ -52,7 +52,9 @@ func New() *cobra.Command {
 
 Subtitles are the <name>.<language>.srt files of the directory, where the language is a 3-letter code.
 Those that are not named after a video are paired with the remaining ones in alphabetical order, for each language.
-Both the subtitles and what they are matched against must be in English or French, but not necessarily the same.`,
+Both the subtitles and what they are matched against must be in English or French, but not necessarily the same.
+
+The same offset and speed apply to a whole file. If scenes were added or removed, a warning tells where the timing changes.`,
 		Args: cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			for _, c := range []string{cmdutil.CommandFFmpeg, cmdutil.CommandFFprobe} {

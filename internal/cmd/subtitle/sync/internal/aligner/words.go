@@ -162,28 +162,18 @@ func (m *wordMatcher) scores(ratio float64) []float64 {
 // refineSpeed makes the alignment more precise, and chooses between nearly identical speeds.
 // 23.976 and 24 fps are only seconds apart over a whole film: both match, but one matches more closely.
 func (m *wordMatcher) refineSpeed(initial Alignment) Alignment {
-	const (
-		nearlySame = 0.002
-
-		// How much closer words must be to change the speed, which is rarely needed. In simulations, more than
-		// this missed real changes in 20-minute episodes, and less changed the speed of short videos by mistake.
-		minGain = 0.005
-	)
+	// How much closer words must be to change the speed, which is rarely needed. In simulations, more than
+	// this missed real changes in 20-minute episodes, and less changed the speed of short videos by mistake.
+	const minGain = 0.005
 
 	_, middle := m.refineOffset(initial)
 	var best Alignment
 	bestScore := math.Inf(-1)
-	for _, ratio := range ratios {
-		if math.Abs(ratio/initial.Ratio-1) > nearlySame {
-			continue
-		}
-		candidate := initial
-		candidate.Ratio = ratio
-		candidate.Offset = initial.Convert(middle) - time.Duration(float64(middle)*ratio)
+	for _, candidate := range initial.withSimilarSpeeds(middle) {
 		candidate, _ = m.refineOffset(candidate)
 
 		score := m.closeness(candidate)
-		if ratio != 1 {
+		if candidate.Ratio != 1 {
 			score *= 1 - minGain
 		}
 		if score > bestScore {

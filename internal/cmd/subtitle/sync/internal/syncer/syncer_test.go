@@ -144,6 +144,51 @@ func Test_Run_Accepts_Less_Confidence_Once_Everything_Is_Read(t *testing.T) {
 	assert.Equal(t, 2, reference.reads)
 }
 
+func Test_Run_Warns_About_Cuts(t *testing.T) {
+	// The video has five more seconds after the 50th subtitle.
+	video := testCues(0)
+	for i := 50; i < len(video); i++ {
+		video[i].Start += 5 * time.Second
+		video[i].End += 5 * time.Second
+	}
+	warning := fmt.Sprintf("timing changes at about 0:0%d:%02d (+5.0s)",
+		int(video[50].Start.Minutes()), int(video[50].Start.Seconds())%60+1)
+
+	tests := map[string]struct {
+		rounds    [][]srt.Cue
+		wantReads int
+		want      string
+	}{
+		"complete":        {rounds: [][]srt.Cue{video}, wantReads: 1, want: warning},
+		"confirmed":       {rounds: [][]srt.Cue{video, video, video, video}, wantReads: 1 + cutRounds, want: warning},
+		"not confirmed":   {rounds: [][]srt.Cue{video, testCues(0), video}, wantReads: 2},
+		"without any cut": {rounds: [][]srt.Cue{testCues(0), video}, wantReads: 1},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			reference := newReference(tt.rounds...)
+
+			tracker, err := run(t, reference)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantReads, reference.reads)
+			if tt.want == "" {
+				assert.NotContains(t, tracker.Message, "timing changes")
+			} else {
+				assert.Contains(t, tracker.Message, tt.want)
+			}
+		})
+	}
+}
+
+func Test_DescribeCuts_Fits_On_A_Line(t *testing.T) {
+	cut := aligner.Cut{At: time.Hour + 2*time.Minute + 3*time.Second, Change: -2 * time.Second}
+
+	assert.Equal(t, "timing changes at about 1:02:03 (-2.0s)", describeCuts([]aligner.Cut{cut}))
+	assert.Equal(t, "timing changes at about 1:02:03 (-2.0s), 1:02:03 (-2.0s), 1:02:03 (-2.0s) and 2 more",
+		describeCuts([]aligner.Cut{cut, cut, cut, cut, cut}))
+}
+
 func Test_WriteFile_Keeps_Previous_Backups(t *testing.T) {
 	config.UID, config.GID = os.Getuid(), os.Getgid()
 	path := filepath.Join(t.TempDir(), "Movie.eng.srt")

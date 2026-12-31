@@ -55,6 +55,23 @@ func (a Alignment) Convert(t time.Duration) time.Duration {
 	return time.Duration(float64(t)*a.Ratio) + a.Offset
 }
 
+// withSimilarSpeeds returns the alignment with its own speed and nearly identical ones, all giving the same time
+// to middle, which is a subtitle time.
+func (a Alignment) withSimilarSpeeds(middle time.Duration) []Alignment {
+	const nearlySame = 0.002
+
+	var alignments []Alignment
+	for _, ratio := range ratios {
+		if math.Abs(ratio/a.Ratio-1) <= nearlySame {
+			candidate := a
+			candidate.Ratio = ratio
+			candidate.Offset = a.Convert(middle) - time.Duration(float64(middle)*ratio)
+			alignments = append(alignments, candidate)
+		}
+	}
+	return alignments
+}
+
 // MinConfidence is the confidence under which an alignment is rejected. In tests, subtitles of another video
 // reached 16, while the right ones got hundreds, or about 30 with only a few minutes of dialogue.
 const MinConfidence = 20

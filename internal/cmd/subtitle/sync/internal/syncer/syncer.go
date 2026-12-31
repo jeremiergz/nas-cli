@@ -18,6 +18,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -29,6 +30,9 @@ var (
 // a few samples can give the right alignment but be off by a second.
 const sufficientConfidence = 100
 
+// Rounds read after finding cuts, to confirm them and to know better where they are.
+const cutRounds = 2
+
 type process struct {
 	outFile      string
 	reference    Reference
@@ -36,6 +40,12 @@ type process struct {
 	subtitleLang string
 	tracker      *progress.Tracker
 	w            io.Writer
+}
+
+type result struct {
+	alignment aligner.Alignment
+	cuts      []aligner.Cut
+	isChanged bool
 }
 
 // New returns a process that saves the synchronized subtitle file to outFile, keeping any existing one as a backup.
@@ -56,52 +66,67 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.Start()
 
-	alignment, isChanged, err := p.synchronize(ctx)
+	r, err := p.synchronize(ctx)
 	if err != nil {
 		p.tracker.MarkAsErrored()
 		return fmt.Errorf("failed to synchronize %s: %w", p.subtitle, err)
 	}
 
-	p.tracker.UpdateMessage(fmt.Sprintf("%s %s ", p.tracker.Message, describe(alignment, isChanged)))
+	p.tracker.UpdateMessage(fmt.Sprintf("%s %s ", p.tracker.Message, describe(r.alignment, r.isChanged)))
+	if len(r.cuts) > 0 {
+		cmdutil.AddTrackerNotice(p.tracker, describeCuts(r.cuts))
+	}
 	p.tracker.MarkAsDone()
 	return nil
 }
 
-func (p *process) synchronize(ctx context.Context) (alignment aligner.Alignment, isChanged bool, err error) {
+func (p *process) synchronize(ctx context.Context) (result, error) {
 	cues, err := readCues(filepath.Join(config.WD, p.subtitle))
 	if err != nil {
-		return aligner.Alignment{}, false, err
+		return result{}, err
 	}
 
-	alignment, err = p.align(ctx, newTrack(p.subtitleLang, cues))
+	alignment, cuts, err := p.align(ctx, newTrack(p.subtitleLang, cues))
 	if errors.Is(err, aligner.ErrUncertain) {
-		return alignment, false, fmt.Errorf("%w (confidence is %.0f, at least %d is required)",
+		return result{}, fmt.Errorf("%w (confidence is %.0f, at least %d is required)",
 			err, alignment.Confidence, aligner.MinConfidence)
 	}
 	if err != nil {
-		return alignment, false, err
+		return result{}, err
 	}
 
 	outPath := filepath.Join(config.WD, p.outFile)
 	content := srt.Format(srt.Retime(cues, alignment.Convert))
 	if current, err := readCues(outPath); err == nil && bytes.Equal(srt.Format(current), content) {
-		return alignment, false, nil
+		return result{alignment: alignment, cuts: cuts}, nil
 	}
-	return alignment, true, writeFile(outPath, content)
+	return result{alignment: alignment, cuts: cuts, isChanged: true}, writeFile(outPath, content)
 }
 
 // align only reads as much of the reference as needed.
-func (p *process) align(ctx context.Context, subtitles aligner.Track) (aligner.Alignment, error) {
+func (p *process) align(ctx context.Context, subtitles aligner.Track) (aligner.Alignment, []aligner.Cut, error) {
+	lastRound := -1
 	for round := 0; ; round++ {
 		reference, isComplete, err := p.reference.Read(ctx, round)
 		if err != nil {
-			return aligner.Alignment{}, err
+			return aligner.Alignment{}, nil, err
 		}
 
 		alignment, err := aligner.Align(subtitles, reference)
 		isUncertain := errors.Is(err, aligner.ErrUncertain)
-		if isComplete || (err != nil && !isUncertain) || alignment.Confidence >= sufficientConfidence {
-			return alignment, err
+		if err != nil && (isComplete || !isUncertain) {
+			return alignment, nil, err
+		}
+		if !isComplete && alignment.Confidence < sufficientConfidence {
+			continue
+		}
+
+		cuts, err := aligner.FindCuts(subtitles, reference, alignment)
+		if err != nil || len(cuts) == 0 || isComplete || round == lastRound {
+			return alignment, cuts, err
+		}
+		if lastRound < 0 {
+			lastRound = round + cutRounds
 		}
 	}
 }
@@ -130,6 +155,23 @@ func describe(alignment aligner.Alignment, isChanged bool) string {
 		style = pterm.Yellow
 	}
 	return fmt.Sprintf("%s %s", description, style(fmt.Sprintf("(%d matches)", alignment.Matches)))
+}
+
+// describeCuts only gives the first ones, to fit on a line.
+func describeCuts(cuts []aligner.Cut) string {
+	const maxCuts = 3
+
+	var descriptions []string
+	for _, cut := range cuts[:min(maxCuts, len(cuts))] {
+		at := int(cut.At.Seconds())
+		descriptions = append(descriptions,
+			fmt.Sprintf("%d:%02d:%02d (%+.1fs)", at/3600, at/60%60, at%60, cut.Change.Seconds()))
+	}
+	description := "timing changes at about " + strings.Join(descriptions, ", ")
+	if others := len(cuts) - maxCuts; others > 0 {
+		description += fmt.Sprintf(" and %d more", others)
+	}
+	return description
 }
 
 func readCues(path string) ([]srt.Cue, error) {
