@@ -3,6 +3,7 @@ package cmdutil
 import (
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -93,6 +94,10 @@ func newProgressWriter(out io.Writer, expectedLength int) progress.Writer {
 	pw.Style().Options.Separator = ""
 	pw.Style().Chars.BoxLeft = ""
 	pw.Style().Chars.BoxRight = ""
+
+	if _, _, err := pterm.GetTerminalSize(); err == nil && out == os.Stdout {
+		fitProgress(pw, out, pterm.GetTerminalWidth)
+	}
 
 	return pw
 }
