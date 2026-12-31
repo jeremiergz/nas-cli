@@ -151,7 +151,8 @@ func describe(alignment aligner.Alignment, isChanged bool) string {
 	}
 
 	style := pterm.Green
-	if alignment.Confidence < 3*aligner.MinConfidence {
+	// Without common words, only the times when people speak were matched.
+	if alignment.Matches == 0 || alignment.Confidence < 3*aligner.MinConfidence {
 		style = pterm.Yellow
 	}
 	return fmt.Sprintf("%s %s", description, style(fmt.Sprintf("(%d matches)", alignment.Matches)))
