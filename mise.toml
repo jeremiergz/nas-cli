@@ -66,6 +66,10 @@ depends = [
     { task = "build", env = { GOOS = "windows", GOARCH = "amd64", SUFFIX = "-windows-amd64.exe" } },
 ]
 
+[tasks.generate]
+description = "Update generated files, which downloads the latest dictionary data"
+run = "go generate ./..."
+
 [tasks.test]
 quiet = true
 description = "Run the test suite with coverage instrumentation"

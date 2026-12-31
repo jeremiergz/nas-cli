@@ -29,7 +29,8 @@ CLI application for managing my NAS.
 Run `mise install` to install the configured Go, golangci-lint and hk versions. Use
 `mise run` or `mise run default` to build the CLI; `mise run build-all` builds all
 supported platforms; `mise run clean` removes
-build and coverage output; `mise run lint` runs golangci-lint; `mise run test`,
+build and coverage output; `mise run generate` updates generated files, which downloads
+the latest dictionary data; `mise run lint` runs golangci-lint; `mise run test`,
 `mise run coverage`, and
 `mise run coverage-html` run tests and generate coverage output; `mise run release`
 creates and pushes the next release tag after confirmation, and requires a clean
