@@ -50,6 +50,7 @@ const (
 	SecretFileMode os.FileMode = 0600
 
 	KeyNASFQDN             string = "nas.fqdn"
+	KeyParakeetModel       string = "parakeet.model"
 	KeyPlexAPIURL          string = "plex.api.url"
 	KeyPlexAPIToken        string = "plex.api.token"
 	KeySCPChownGID         string = "scp.chown.gid"
@@ -64,7 +65,6 @@ const (
 	KeySSHHost             string = "ssh.host"
 	KeySSHPort             string = "ssh.port"
 	KeySSHUser             string = "ssh.user"
-	KeySubsyncOptions      string = "subsync.options"
 	KeyTermRefreshInterval string = "term.refreshinterval"
 	KeyTMDBAPIKey          string = "tmdb.api.key"
 )
@@ -82,6 +82,7 @@ var (
 	// Configuration keys in INI file order.
 	OrderedKeys = []string{
 		KeyNASFQDN,
+		KeyParakeetModel,
 		KeyPlexAPIURL,
 		KeyPlexAPIToken,
 		KeySCPChownGID,
@@ -96,7 +97,6 @@ var (
 		KeySSHUser,
 		KeySSHClientKnownHosts,
 		KeySSHClientPrivateKey,
-		KeySubsyncOptions,
 		KeyTermRefreshInterval,
 		KeyTMDBAPIKey,
 	}
@@ -124,6 +124,8 @@ func init() {
 
 		nasDomain := viper.GetString(KeyNASFQDN)
 		viper.SetDefault(KeyNASFQDN, "localhost")
+
+		viper.SetDefault(KeyParakeetModel, "")
 
 		viper.SetDefault(KeyPlexAPIURL, "https://localhost:32400")
 		viper.SetDefault(KeyPlexAPIToken, "")
@@ -176,8 +178,6 @@ func init() {
 		}
 		viper.SetDefault(KeySSHUser, defaultUsername)
 
-		viper.SetDefault(KeySubsyncOptions, []string{})
-
 		viper.SetDefault(KeyTermRefreshInterval, time.Second)
 
 		viper.SetDefault(KeyTMDBAPIKey, "")
@@ -186,16 +186,19 @@ func init() {
 
 type (
 	Config struct {
-		NAS     NAS     `yaml:"nas"`
-		Plex    Plex    `yaml:"plex"`
-		SCP     SCP     `yaml:"scp"`
-		SSH     SSH     `yaml:"ssh"`
-		Subsync Subsync `yaml:"subsync"`
-		Term    Term    `yaml:"term"`
-		TMDB    TMDB    `yaml:"tmdb"`
+		NAS      NAS      `yaml:"nas"`
+		Parakeet Parakeet `yaml:"parakeet"`
+		Plex     Plex     `yaml:"plex"`
+		SCP      SCP      `yaml:"scp"`
+		SSH      SSH      `yaml:"ssh"`
+		Term     Term     `yaml:"term"`
+		TMDB     TMDB     `yaml:"tmdb"`
 	}
 	NAS struct {
 		FQDN string `yaml:"fqdn"`
+	}
+	Parakeet struct {
+		Model string `yaml:"model"`
 	}
 	Plex struct {
 		API PlexAPI `yaml:"api"`
@@ -229,9 +232,6 @@ type (
 		KnownHosts string `yaml:"knownhosts"`
 		PrivateKey string `yaml:"privatekey"`
 	}
-	Subsync struct {
-		Options []string `yaml:"options"`
-	}
 	Term struct {
 		RefreshInterval time.Duration `yaml:"refreshinterval"`
 	}
@@ -247,6 +247,9 @@ func Save() error {
 	cfg := Config{
 		NAS: NAS{
 			FQDN: viper.GetString(KeyNASFQDN),
+		},
+		Parakeet: Parakeet{
+			Model: viper.GetString(KeyParakeetModel),
 		},
 		Plex: Plex{
 			API: PlexAPI{
@@ -275,9 +278,6 @@ func Save() error {
 				KnownHosts: viper.GetString(KeySSHClientKnownHosts),
 				PrivateKey: viper.GetString(KeySSHClientPrivateKey),
 			},
-		},
-		Subsync: Subsync{
-			Options: viper.GetStringSlice(KeySubsyncOptions),
 		},
 		Term: Term{
 			RefreshInterval: viper.GetDuration(KeyTermRefreshInterval),

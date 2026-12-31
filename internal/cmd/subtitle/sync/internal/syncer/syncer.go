@@ -3,22 +3,21 @@ package syncer
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
-	"strconv"
+	"strings"
+	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
-	"github.com/spf13/viper"
 
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
-	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -26,30 +25,30 @@ var (
 	_ svc.Runnable = (*process)(nil)
 )
 
+// Reading stops early from this confidence. It is well above the minimum because with less,
+// a few samples can give the right alignment but be off by a second.
+const sufficientConfidence = 100
+
 type process struct {
 	outFile      string
-	refStream    int
+	reference    Reference
 	subtitle     string
 	subtitleLang string
 	tracker      *progress.Tracker
-	video        string
-	videoLang    string
 	w            io.Writer
 }
 
-func New(video, videoLang, subtitle, subtitleLang string, refStream int, outFile string) svc.Runnable {
+// New returns a process that saves the synchronized subtitle file to outFile, keeping any existing one as a backup.
+func New(subtitle, subtitleLang string, reference Reference, outFile string) svc.Runnable {
 	return &process{
 		outFile:      outFile,
-		refStream:    refStream,
+		reference:    reference,
 		subtitle:     subtitle,
 		subtitleLang: subtitleLang,
-		video:        video,
-		videoLang:    videoLang,
 		w:            os.Stdout,
 	}
 }
 
-// Attempts to synchronize given subtitle with given video file.
 func (p *process) Run(ctx context.Context) error {
 	if p.tracker == nil {
 		return fmt.Errorf("required tracker is not set")
@@ -57,70 +56,54 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.Start()
 
-	videoPath := filepath.Join(config.WD, p.video)
-	subtitlePath := filepath.Join(config.WD, p.subtitle)
-	outFilePath := filepath.Join(config.WD, p.outFile)
-	options := []string{
-		"--cli",
-		"sync",
-		"--ref",
-		videoPath,
-		"--ref-stream",
-		strconv.Itoa(p.refStream),
-		"--sub",
-		subtitlePath,
-		"--out",
-		outFilePath,
-	}
-
-	if p.videoLang != "" {
-		options = append(options, "--ref-lang", p.videoLang)
-	}
-
-	if p.subtitleLang != "" {
-		options = append(options, "--sub-lang", p.subtitleLang)
-	}
-
-	if configOptions := viper.GetStringSlice(config.KeySubsyncOptions); len(configOptions) > 0 {
-		options = append(options, configOptions...)
-	}
-
-	subsync := exec.CommandContext(ctx, cmdutil.CommandSubsync, options...)
-
-	bufOut := new(cmdutil.SyncBuffer)
-	bufErr := new(bytes.Buffer)
-	subsync.Stdout = bufOut
-	subsync.Stderr = bufErr
-
-	if err := subsync.Start(); err != nil {
+	alignment, isChanged, err := p.synchronize(ctx)
+	if err != nil {
 		p.tracker.MarkAsErrored()
-		return err
+		return fmt.Errorf("failed to synchronize %s: %w", p.subtitle, err)
 	}
 
-	originalMessage := p.tracker.Message[:(len(p.tracker.Message) - 12)] // Remove margin from the message.
-	cmdutil.WatchProgress(p.tracker, bufOut, func(output string) {
-		if progress, points, err := getSubsyncProgress(output); err == nil {
-			p.tracker.SetValue(int64(progress))
-			p.tracker.UpdateMessage(fmt.Sprintf("%s %s points ", originalMessage, formatPoints(points)))
-		}
-	})
-
-	if err := subsync.Wait(); err != nil {
-		p.tracker.MarkAsErrored()
-		return util.ErrorFromStrings(
-			fmt.Errorf("failed to run Subsync: %w", err),
-			bufOut.Messages(),
-			bufErr.String(),
-		)
-	}
-
-	if err := fsutil.SetOwnerAndMode(outFilePath, config.UID, config.GID, config.FileMode); err != nil {
-		p.tracker.MarkAsErrored()
-		return err
-	}
-
+	p.tracker.UpdateMessage(fmt.Sprintf("%s %s ", p.tracker.Message, describe(alignment, isChanged)))
 	p.tracker.MarkAsDone()
 	return nil
+}
+
+func (p *process) synchronize(ctx context.Context) (alignment aligner.Alignment, isChanged bool, err error) {
+	cues, err := readCues(filepath.Join(config.WD, p.subtitle))
+	if err != nil {
+		return aligner.Alignment{}, false, err
+	}
+
+	alignment, err = p.align(ctx, newTrack(p.subtitleLang, cues))
+	if errors.Is(err, aligner.ErrUncertain) {
+		return alignment, false, fmt.Errorf("%w (confidence is %.0f, at least %d is required)",
+			err, alignment.Confidence, aligner.MinConfidence)
+	}
+	if err != nil {
+		return alignment, false, err
+	}
+
+	outPath := filepath.Join(config.WD, p.outFile)
+	content := srt.Format(srt.Retime(cues, alignment.Convert))
+	if current, err := readCues(outPath); err == nil && bytes.Equal(srt.Format(current), content) {
+		return alignment, false, nil
+	}
+	return alignment, true, writeFile(outPath, content)
+}
+
+// align only reads as much of the reference as needed.
+func (p *process) align(ctx context.Context, subtitles aligner.Track) (aligner.Alignment, error) {
+	for round := 0; ; round++ {
+		reference, isComplete, err := p.reference.Read(ctx, round)
+		if err != nil {
+			return aligner.Alignment{}, err
+		}
+
+		alignment, err := aligner.Align(subtitles, reference)
+		isUncertain := errors.Is(err, aligner.ErrUncertain)
+		if isComplete || (err != nil && !isUncertain) || alignment.Confidence >= sufficientConfidence {
+			return alignment, err
+		}
+	}
 }
 
 func (p *process) SetOutput(w io.Writer) svc.Runnable {
@@ -133,50 +116,76 @@ func (p *process) SetTracker(tracker *progress.Tracker) svc.Runnable {
 	return p
 }
 
-func formatPoints(points int) string {
-	var style func(...any) string
-	if points < 30 {
-		style = pterm.Red
-	} else if points < 60 {
-		style = pterm.Yellow
-	} else {
-		style = pterm.Green
+func describe(alignment aligner.Alignment, isChanged bool) string {
+	description := "already in sync"
+	if isChanged {
+		description = fmt.Sprintf("%+.2fs", alignment.Offset.Seconds())
+		if alignment.Ratio != 1 {
+			description += fmt.Sprintf(", speed %+.1f%%", (1/alignment.Ratio-1)*100)
+		}
 	}
 
-	return style(fmt.Sprintf("%3d", points))
+	style := pterm.Green
+	if alignment.Confidence < 3*aligner.MinConfidence {
+		style = pterm.Yellow
+	}
+	return fmt.Sprintf("%s %s", description, style(fmt.Sprintf("(%d matches)", alignment.Matches)))
 }
 
-var subsyncProgressRegexp = regexp.MustCompile(`(?m)(?:progress\s+)(?P<Percentage>\d+)(?:%)(?:,\s+)(?P<Points>\d+)(?:\s+points)`)
-
-func getSubsyncProgress(str string) (percentage int, points int, err error) {
-	allProgressMatches := subsyncProgressRegexp.FindAllStringSubmatch(str, -1)
-	if len(allProgressMatches) == 0 {
-		return 0, 0, fmt.Errorf("could not find progress percentage and points")
-	}
-
-	progressMatches := allProgressMatches[len(allProgressMatches)-1]
-
-	if len(progressMatches) != 3 {
-		return 0, 0, fmt.Errorf("could not find progress percentage and points")
-	}
-
-	percentageIndex := subsyncProgressRegexp.SubexpIndex("Percentage")
-	if percentageIndex == -1 {
-		return 0, 0, fmt.Errorf("could not determine progress percentage")
-	}
-	percentage, err = strconv.Atoi(progressMatches[percentageIndex])
+func readCues(path string) ([]srt.Cue, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, 0, fmt.Errorf("could not parse progress percentage: %w", err)
+		return nil, fmt.Errorf("failed to read subtitles: %w", err)
 	}
+	return srt.Parse(data)
+}
 
-	pointsIndex := subsyncProgressRegexp.SubexpIndex("Points")
-	if pointsIndex == -1 {
-		return 0, 0, fmt.Errorf("could not determine progress points")
+func newTrack(language string, cues []srt.Cue) aligner.Track {
+	track := aligner.Track{Language: language, Texts: make([]aligner.Text, len(cues))}
+	for i, cue := range cues {
+		track.Texts[i] = aligner.Text{Start: cue.Start, End: cue.End, Text: cue.PlainText()}
 	}
-	points, err = strconv.Atoi(progressMatches[pointsIndex])
+	return track
+}
+
+// writeFile backs up any existing file, with the same name as when cleaning subtitles.
+func writeFile(path string, content []byte) (err error) {
+	dir, name := filepath.Split(path)
+	file, err := os.CreateTemp(dir, "."+strings.TrimSuffix(name, filepath.Ext(name))+".*.tmp")
 	if err != nil {
-		return 0, 0, fmt.Errorf("could not parse progress points: %w", err)
+		return fmt.Errorf("failed to create subtitle file: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = os.Remove(file.Name())
+		}
+	}()
+
+	_, writeErr := file.Write(content)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return fmt.Errorf("failed to write subtitle file: %w", err)
+	}
+	if err := fsutil.SetOwnerAndMode(file.Name(), config.UID, config.GID, config.FileMode); err != nil {
+		return err
 	}
 
-	return percentage, points, nil
+	backupPath := filepath.Join(dir, fmt.Sprintf("_%s.bak", name))
+	if _, err := os.Stat(backupPath); err == nil {
+		// The first backup is the original file: it must not be overwritten.
+		backupPath = filepath.Join(dir, fmt.Sprintf("_%s.%s.bak", name, time.Now().Format("20060102150405")))
+	}
+	backupErr := os.Rename(path, backupPath)
+	if backupErr != nil && !errors.Is(backupErr, os.ErrNotExist) {
+		return fmt.Errorf("failed to backup subtitle file: %w", backupErr)
+	}
+	if err := os.Rename(file.Name(), path); err != nil {
+		err = fmt.Errorf("failed to save subtitle file: %w", err)
+		if backupErr == nil {
+			if restoreErr := os.Rename(backupPath, path); restoreErr != nil {
+				err = errors.Join(err, fmt.Errorf("failed to restore subtitle file: %w", restoreErr))
+			}
+		}
+		return err
+	}
+	return nil
 }

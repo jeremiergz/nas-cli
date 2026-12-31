@@ -45,3 +45,4 @@ __debug*
 .nascliconfig
 nas-cli*
 !nas-cli.rb
+!internal/cmd/subtitle/sync/internal/aligner/dictionary.tsv.gz

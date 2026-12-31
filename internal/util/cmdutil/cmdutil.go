@@ -24,8 +24,8 @@ const (
 	CommandFFprobe     string = "ffprobe"
 	CommandMKVMerge    string = "mkvmerge"
 	CommandMKVPropEdit string = "mkvpropedit"
+	CommandParakeet    string = "parakeet-cli"
 	CommandRsync       string = "rsync"
-	CommandSubsync     string = "subsync"
 )
 
 // Symbols shown in front of messages and progress lines.

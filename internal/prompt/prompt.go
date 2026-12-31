@@ -21,6 +21,11 @@ type Prompter interface {
 	//   - Returns the entered string (or defaultValue if accepted as-is).
 	//   - Returns an error only on interrupt (^C).
 	Input(label, defaultValue string) (string, error)
+
+	// Asks the user to pick one of the given options.
+	//   - Returns the selected option (or defaultOption if accepted as-is).
+	//   - Returns an error only on interrupt (^C).
+	Select(label string, options []string, defaultOption string) (string, error)
 }
 
 // SelectMediaType asks the user to pick one of the given media types.
@@ -92,6 +97,26 @@ func (p *InteractivePrompter) Input(label, defaultValue string) (string, error) 
 	return result, nil
 }
 
+func (p *InteractivePrompter) Select(label string, options []string, defaultOption string) (string, error) {
+	isInterrupted := false
+	selected, err := pterm.DefaultInteractiveSelect.
+		WithDefaultText(label).
+		WithOptions(options).
+		WithDefaultOption(defaultOption).
+		WithMaxHeight(10).
+		WithOnInterruptFunc(func() {
+			isInterrupted = true
+		}).
+		Show()
+	if isInterrupted {
+		return "", ErrInterrupted
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to handle selection: %w", err)
+	}
+	return selected, nil
+}
+
 // Automatically confirms everything and accepts defaults.
 type AutoPrompter struct{}
 
@@ -106,4 +131,8 @@ func (p *AutoPrompter) Confirm(_ string, _ bool) (bool, error) {
 
 func (p *AutoPrompter) Input(_, defaultValue string) (string, error) {
 	return defaultValue, nil
+}
+
+func (p *AutoPrompter) Select(_ string, _ []string, defaultOption string) (string, error) {
+	return defaultOption, nil
 }

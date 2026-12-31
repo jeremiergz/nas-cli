@@ -16,4 +16,8 @@ func Test_AutoPrompter_Accepts_Everything(t *testing.T) {
 	value, err := p.Input("Name", "default")
 	assert.NoError(t, err)
 	assert.Equal(t, "default", value)
+
+	selected, err := p.Select("Pick", []string{"first", "second"}, "second")
+	assert.NoError(t, err)
+	assert.Equal(t, "second", selected)
 }

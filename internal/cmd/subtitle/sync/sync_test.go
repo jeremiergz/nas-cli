@@ -3,35 +3,15 @@ package sync
 import (
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
-
-func TestLanguageForSubtitle(t *testing.T) {
-	tests := []struct {
-		name     string
-		subtitle string
-		override string
-		want     string
-	}{
-		{name: "infer French", subtitle: "Movie.fra.srt", want: "fre"},
-		{name: "infer legacy French", subtitle: "Movie.fre.srt", want: "fre"},
-		{name: "infer forced subtitle", subtitle: "Movie.fra.forced.srt", want: "fre"},
-		{name: "ignore non-language suffix", subtitle: "Movie.1080p.srt", want: ""},
-		{name: "fallback without suffix", subtitle: "Movie.srt", want: ""},
-		{name: "explicit override", subtitle: "Movie.fra.srt", override: "eng", want: "eng"},
-	}
-
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			if got := languageForSubtitle(test.subtitle, test.override); got != test.want {
-				t.Errorf("languageForSubtitle(%q, %q) = %q, want %q", test.subtitle, test.override, got, test.want)
-			}
-		})
-	}
-}
 
 func TestOutputSubtitleName(t *testing.T) {
 	tests := []struct {
@@ -52,119 +32,178 @@ func TestOutputSubtitleName(t *testing.T) {
 }
 
 func TestMatchingSubtitles(t *testing.T) {
-	dir := t.TempDir()
-	files := []string{
-		"Movie A.mkv",
-		"Movie A.eng.srt",
-		"Movie A.fra.srt",
-		"Movie A.fre.forced.srt",
-		"Movie B.mkv",
-		"Movie B.spa.srt",
-		"Unrelated.eng.srt",
+	tests := []struct {
+		name         string
+		files        []string
+		want         []syncJob
+		wantUnpaired []unpairedSubtitles
+	}{
+		{
+			name: "named after videos",
+			files: []string{
+				"Movie A.mkv", "Movie A.eng.srt", "Movie A.fra.srt", "Movie A.fre.forced.srt",
+				"Movie B.mkv", "Movie B.spa.srt",
+			},
+			want: []syncJob{
+				{video: "Movie A.mkv", subtitle: "Movie A.eng.srt", language: "eng"},
+				{video: "Movie A.mkv", subtitle: "Movie A.fra.srt", language: "fra"},
+				{video: "Movie A.mkv", subtitle: "Movie A.fre.forced.srt", language: "fre", forced: true},
+				{video: "Movie B.mkv", subtitle: "Movie B.spa.srt", language: "spa"},
+			},
+		},
+		{
+			name: "in alphabetical order for each language",
+			files: []string{
+				"Everwood - Pilot.mkv", "everwood - The Great Doctor.mkv",
+				"a.eng.srt", "B.eng.srt",
+				// Both codes are for the same language.
+				"x 1.fra.srt", "x 2.fre.srt",
+				"1.fre.forced.srt", "2.fre.forced.srt",
+			},
+			want: []syncJob{
+				{video: "Everwood - Pilot.mkv", subtitle: "a.eng.srt", language: "eng"},
+				{video: "Everwood - Pilot.mkv", subtitle: "x 1.fra.srt", language: "fra"},
+				{video: "Everwood - Pilot.mkv", subtitle: "1.fre.forced.srt", language: "fre", forced: true},
+				{video: "everwood - The Great Doctor.mkv", subtitle: "B.eng.srt", language: "eng"},
+				{video: "everwood - The Great Doctor.mkv", subtitle: "2.fre.forced.srt", language: "fre", forced: true},
+				{video: "everwood - The Great Doctor.mkv", subtitle: "x 2.fre.srt", language: "fre"},
+			},
+		},
+		{
+			name:  "in alphabetical order with videos that have none",
+			files: []string{"A.mkv", "B.mkv", "C.mkv", "B.eng.srt", "x 1.eng.srt", "x 2.eng.srt"},
+			want: []syncJob{
+				{video: "A.mkv", subtitle: "x 1.eng.srt", language: "eng"},
+				{video: "B.mkv", subtitle: "B.eng.srt", language: "eng"},
+				{video: "C.mkv", subtitle: "x 2.eng.srt", language: "eng"},
+			},
+		},
+		{
+			name: "not as many subtitles as videos",
+			files: []string{
+				"A.mkv", "B.mkv", "C.mkv", "C.eng.srt",
+				"x 1.eng.srt",
+				"x 1.fre.srt", "x 2.fre.srt", "x 3.fre.srt", "x 4.fre.srt",
+			},
+			want: []syncJob{{video: "C.mkv", subtitle: "C.eng.srt", language: "eng"}},
+			wantUnpaired: []unpairedSubtitles{
+				{kind: subtitleKind{language: "eng"}, subtitles: 1, videos: 2},
+				{kind: subtitleKind{language: "fre"}, subtitles: 4, videos: 3},
+			},
+		},
+		{
+			name:         "originals left after synchronizing",
+			files:        []string{"A.mkv", "A.eng.srt", "x 1.eng.srt"},
+			want:         []syncJob{{video: "A.mkv", subtitle: "A.eng.srt", language: "eng"}},
+			wantUnpaired: []unpairedSubtitles{{kind: subtitleKind{language: "eng"}, subtitles: 1}},
+		},
 	}
-	for _, file := range files {
-		if err := os.WriteFile(filepath.Join(dir, file), nil, 0600); err != nil {
-			t.Fatalf("create %s: %v", file, err)
-		}
-	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			for _, file := range test.files {
+				if err := os.WriteFile(filepath.Join(dir, file), nil, 0600); err != nil {
+					t.Fatalf("create %s: %v", file, err)
+				}
+			}
+			videos, err := media.Files(dir, []string{"mkv"}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	videos, err := media.Files(dir, []string{"mkv"}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
-	if len(ambiguous) != 0 {
-		t.Fatalf("matchingSubtitles() ambiguous = %v, want none", ambiguous)
-	}
+			jobs, unpaired := matchingSubtitles(videos, subtitleFiles, "srt")
 
-	want := []syncJob{
-		{video: "Movie A.mkv", subtitle: "Movie A.eng.srt"},
-		{video: "Movie A.mkv", subtitle: "Movie A.fra.srt"},
-		{video: "Movie A.mkv", subtitle: "Movie A.fre.forced.srt", forced: true},
-		{video: "Movie B.mkv", subtitle: "Movie B.spa.srt"},
-	}
-	if len(jobs) != len(want) {
-		t.Fatalf("matchingSubtitles() returned %d jobs, want %d: %+v", len(jobs), len(want), jobs)
-	}
-	for i := range want {
-		if jobs[i] != want[i] {
-			t.Errorf("matchingSubtitles()[%d] = %+v, want %+v", i, jobs[i], want[i])
-		}
+			if !slices.Equal(jobs, test.want) {
+				t.Errorf("matchingSubtitles() = %+v, want %+v", jobs, test.want)
+			}
+			if !slices.Equal(unpaired, test.wantUnpaired) {
+				t.Errorf("matchingSubtitles() unpaired = %+v, want %+v", unpaired, test.wantUnpaired)
+			}
+		})
 	}
 }
 
-func TestMatchingSubtitlesByEpisodeNumber(t *testing.T) {
-	dir := t.TempDir()
-	files := []string{
-		"Everwood.S02E05.1080p.mkv",
-		"Everwood.S02E06.1080p.mkv",
-		"Downloaded Subtitle.S02E05.eng.srt",
-		"Other.Name.2x06.eng.srt",
-		"Other.Name.S03E05.eng.srt",
-	}
-	for _, file := range files {
-		if err := os.WriteFile(filepath.Join(dir, file), nil, 0600); err != nil {
-			t.Fatalf("create %s: %v", file, err)
-		}
+func TestSupportedJobs(t *testing.T) {
+	jobs := []syncJob{
+		{subtitle: "Movie.fra.srt", language: "fra"},
+		{subtitle: "Movie.eng.srt", language: "eng"},
+		{subtitle: "Movie.spa.srt", language: "spa"},
 	}
 
-	videos, err := media.Files(dir, []string{"mkv"}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
-	if len(ambiguous) != 0 {
-		t.Fatalf("matchingSubtitles() ambiguous = %v, want none", ambiguous)
-	}
-
+	got := supportedJobs(jobs, "")
 	want := []syncJob{
-		{video: "Everwood.S02E05.1080p.mkv", subtitle: "Downloaded Subtitle.S02E05.eng.srt"},
-		{video: "Everwood.S02E06.1080p.mkv", subtitle: "Other.Name.2x06.eng.srt"},
+		{subtitle: "Movie.fra.srt", language: "fre"},
+		{subtitle: "Movie.eng.srt", language: "eng"},
 	}
-	if len(jobs) != len(want) {
-		t.Fatalf("matchingSubtitles() returned %d jobs, want %d: %+v", len(jobs), len(want), jobs)
+	if !slices.Equal(got, want) {
+		t.Errorf("supportedJobs() = %+v, want %+v", got, want)
 	}
-	for i := range want {
-		if jobs[i] != want[i] {
-			t.Errorf("matchingSubtitles()[%d] = %+v, want %+v", i, jobs[i], want[i])
-		}
+
+	if got := supportedJobs(jobs, "fr"); len(got) != 3 || got[2].language != "fre" {
+		t.Errorf("supportedJobs() = %+v, want all subtitles in French", got)
 	}
 }
 
-func TestMatchingSubtitlesSkipsAmbiguousEpisodeNumbers(t *testing.T) {
-	dir := t.TempDir()
-	files := []string{
-		"Show A S01E01.mkv",
-		"Show B S01E01.mkv",
-		"Downloaded Subtitle S01E01.eng.srt",
+func TestCheckOutputs(t *testing.T) {
+	jobs := []syncJob{
+		{video: "Movie.mkv", subtitle: "Movie.fra.srt", language: "fre"},
+		{video: "Movie.mkv", subtitle: "Movie.fre.forced.srt", language: "fre", forced: true},
 	}
-	for _, file := range files {
-		if err := os.WriteFile(filepath.Join(dir, file), nil, 0600); err != nil {
-			t.Fatalf("create %s: %v", file, err)
-		}
+	if err := checkOutputs(jobs); err != nil {
+		t.Errorf("checkOutputs() = %v, want no error", err)
 	}
 
-	videos, err := media.Files(dir, []string{"mkv"}, false)
-	if err != nil {
+	jobs = append(jobs, syncJob{video: "Movie.mkv", subtitle: "Movie.fre.srt", language: "fre"})
+	if err := checkOutputs(jobs); err == nil {
+		t.Error("checkOutputs() = nil, want an error as both files would be saved as Movie.fre.srt")
+	}
+}
+
+func TestWithoutReplacements(t *testing.T) {
+	jobs := []syncJob{
+		{video: "Movie.mkv", subtitle: "Movie.fra.srt", language: "fre"},
+		{video: "Movie.mkv", subtitle: "movie.eng.srt", language: "eng"},
+		{video: "Other.mkv", subtitle: "Other.fra.srt", language: "fre"},
+	}
+	// Movie.fre.srt is not synchronized: it was skipped, or is used as a reference.
+	files := []string{"Movie.fra.srt", "Movie.fre.srt", "movie.eng.srt", "Other.fra.srt"}
+
+	if got := withoutReplacements(jobs, files); !slices.Equal(got, jobs[1:]) {
+		t.Errorf("withoutReplacements() = %+v, want %+v", got, jobs[1:])
+	}
+}
+
+func TestProbeVideosSkipsUnreadableVideos(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("ffprobe is replaced by a shell script")
+	}
+	dir := t.TempDir()
+	script := `#!/bin/sh
+case "$*" in *Broken.mkv) echo "Invalid data" >&2; exit 1 ;; esac
+echo '{"format": {"duration": "60"}}'
+`
+	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	subtitleFiles, err := fsutil.List(dir, []string{"srt"}, nil, false)
-	if err != nil {
-		t.Fatal(err)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	previousWD := config.WD
+	config.WD = dir
+	t.Cleanup(func() { config.WD = previousWD })
+
+	jobs := []syncJob{
+		{video: "Broken.mkv", subtitle: "Broken.eng.srt"},
+		{video: "Broken.mkv", subtitle: "Broken.fre.srt"},
+		{video: "Movie.mkv", subtitle: "Movie.eng.srt"},
 	}
-	jobs, ambiguous := matchingSubtitles(videos, subtitleFiles, "srt")
-	if len(jobs) != 0 {
-		t.Errorf("matchingSubtitles() = %+v, want no ambiguous matches", jobs)
+	got, videos := probeVideos(t.Context(), jobs)
+	if !slices.Equal(got, jobs[2:]) {
+		t.Errorf("probeVideos() = %+v, want %+v", got, jobs[2:])
 	}
-	if len(ambiguous) != 1 || ambiguous[0] != "Downloaded Subtitle S01E01.eng.srt" {
-		t.Errorf("matchingSubtitles() ambiguous = %v, want downloaded subtitle", ambiguous)
+	if len(videos) != 1 || videos["Movie.mkv"].duration != time.Minute {
+		t.Errorf("probeVideos() videos = %+v, want only Movie.mkv", videos)
 	}
 }

@@ -48,6 +48,10 @@ func (m *mockPrompter) Confirm(_ string, _ bool) (bool, error) {
 	return r.confirmed, r.err
 }
 
+func (m *mockPrompter) Select(_ string, _ []string, defaultOption string) (string, error) {
+	return defaultOption, nil
+}
+
 func (m *mockPrompter) Input(_, defaultValue string) (string, error) {
 	m.inputDefaults = append(m.inputDefaults, defaultValue)
 	if m.inputIndex >= len(m.inputResults) {

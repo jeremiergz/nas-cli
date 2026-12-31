@@ -48,3 +48,5 @@ reports problems: run `mise x -- hk fix` to apply the available fixes, and
 ## License
 
 This project is licensed under the Apache License 2.0 - see the [LICENSE](https://github.com/jeremiergz/nas-cli/blob/main/LICENSE) file for details.
+
+The French/English dictionary is made from [WikDict](https://www.wikdict.com) and [Wiktionary](https://www.wiktionary.org) data, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

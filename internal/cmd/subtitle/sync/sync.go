@@ -1,15 +1,14 @@
 package sync
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os/exec"
 	"path/filepath"
-	"regexp"
-	"runtime"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -17,6 +16,8 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/parakeet"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/syncer"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
@@ -27,17 +28,19 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
+// Speech is recognized for one video at a time: more tasks only prepare the next ones.
+const defaultMaxParallel = 2
+
 var (
-	syncDesc          = "Synchronize subtitle using SubSync tool"
-	dryRun            bool
-	maxParallel       int
-	streamLang        string
-	streamType        string
-	subtitleExtension string
-	subtitleLang      string
-	videoExtensions   []string
-	videoLang         string
-	yes               bool
+	syncDesc        = "Synchronize subtitles with the audio or the subtitles of their video"
+	dryRun          bool
+	maxParallel     int
+	streamLang      string
+	streamType      string
+	subtitleLang    string
+	videoExtensions []string
+	videoLang       string
+	yes             bool
 )
 
 func New() *cobra.Command {
@@ -45,17 +48,24 @@ func New() *cobra.Command {
 		Use:     "sync <directory>",
 		Aliases: []string{"sc"},
 		Short:   syncDesc,
-		Long:    syncDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			_, err := exec.LookPath(cmdutil.CommandSubsync)
-			if err != nil {
-				return fmt.Errorf("command not found: %s", cmdutil.CommandSubsync)
-			}
+		Long: syncDesc + `.
 
-			_, err = exec.LookPath(cmdutil.CommandFFprobe)
-			if err != nil {
-				return fmt.Errorf("command not found: %s", cmdutil.CommandFFprobe)
+Subtitles are the <name>.<language>.srt files of the directory, where the language is a 3-letter code.
+Those that are not named after a video are paired with the remaining ones in alphabetical order, for each language.
+Both the subtitles and what they are matched against must be in English or French, but not necessarily the same.`,
+		Args: cobra.MaximumNArgs(1),
+		PreRunE: func(cmd *cobra.Command, args []string) error {
+			for _, c := range []string{cmdutil.CommandFFmpeg, cmdutil.CommandFFprobe} {
+				if _, err := exec.LookPath(c); err != nil {
+					return fmt.Errorf("command not found: %s", c)
+				}
+			}
+			if videoLang != "" && !isSupportedLanguage(normalizeLanguage(videoLang)) {
+				return fmt.Errorf("invalid value %s for --video-lang. Only English and French are supported", videoLang)
+			}
+			if streamType != "" && streamType != string(referenceKindAudio) && streamType != string(referenceKindSubtitle) {
+				return fmt.Errorf("invalid value %s for --stream-type. Allowed values are %s, %s",
+					streamType, referenceKindAudio, referenceKindSubtitle)
 			}
 
 			selectedDir := "."
@@ -63,7 +73,7 @@ func New() *cobra.Command {
 				selectedDir = args[0]
 			}
 
-			err = fsutil.InitializeWorkingDir(selectedDir)
+			err := fsutil.InitializeWorkingDir(selectedDir)
 			if err != nil {
 				return err
 			}
@@ -72,8 +82,9 @@ func New() *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
+			ctx := cmd.Context()
 
-			subtitleFiles, err := fsutil.List(config.WD, []string{subtitleExtension}, nil, false)
+			subtitleFiles, err := fsutil.List(config.WD, []string{util.AcceptedSubtitleExtension}, nil, false)
 			if err != nil {
 				return err
 			}
@@ -91,19 +102,27 @@ func New() *cobra.Command {
 				return nil
 			}
 
-			sort.Slice(videoFiles, func(i, j int) bool {
-				return strings.ToLower(videoFiles[i].Basename()) < strings.ToLower(videoFiles[j].Basename())
-			})
-			jobs, ambiguousSubtitles := matchingSubtitles(videoFiles, subtitleFiles, subtitleExtension)
-			for _, subtitle := range ambiguousSubtitles {
-				pterm.Warning.Printfln("Skipped subtitle %s because multiple videos share its season and episode number", subtitle)
+			matched, unpaired := matchingSubtitles(videoFiles, subtitleFiles, util.AcceptedSubtitleExtension)
+			for _, u := range unpaired {
+				pterm.Warning.Printfln("Skipped %d %s subtitle(s) that cannot be paired in order with the %d video(s) left without one",
+					u.subtitles, u.kind, u.videos)
 			}
+
+			jobs := supportedJobs(matched, subtitleLang)
 			if len(jobs) == 0 {
 				pterm.Success.Println("No matching subtitle file to process")
 				return nil
 			}
 
-			displayList(out, config.WD, jobs)
+			jobs, videos := probeVideos(ctx, jobs)
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(jobs) == 0 {
+				return errors.New("no video could be read")
+			}
+
+			displayList(out, config.WD, jobs, videos)
 			if dryRun {
 				return nil
 			}
@@ -117,7 +136,29 @@ func New() *cobra.Command {
 
 			fmt.Fprintln(out)
 
-			shouldProcess, err := p.Confirm("Process?", true)
+			jobs, err = selectReferences(p, jobs, videos, referenceKind(streamType), normalizeLanguage(streamLang))
+			if err != nil {
+				return err
+			}
+			jobs = withoutReplacements(jobs, subtitleFiles)
+			if len(jobs) == 0 {
+				pterm.Success.Println("No subtitle file to process")
+				return nil
+			}
+			if err := checkOutputs(jobs); err != nil {
+				return err
+			}
+
+			modelPath, ok, err := prepareModel(ctx, out, p, jobs)
+			if err != nil || !ok {
+				return err
+			}
+
+			if !yes {
+				// Separates the question from the previous answers.
+				fmt.Fprintln(out)
+			}
+			shouldProcess, err := p.Confirm(fmt.Sprintf("Process %d file(s)?", len(jobs)), true)
 			if err != nil {
 				return err
 			}
@@ -127,40 +168,38 @@ func New() *cobra.Command {
 
 			fmt.Fprintln(out)
 
-			err = process(cmd.Context(), out, jobs)
-			if err != nil {
-				return err
-			}
-
-			return nil
+			return process(ctx, out, jobs, videos, modelPath)
 		},
 	}
 
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print result without processing it")
-	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", runtime.NumCPU(), "maximum number of parallel processes. 0 means --max-concurrent-threads")
-	cmd.Flags().StringVar(&streamLang, "stream", "", "reference stream ISO 639-3 language code (defaults to the subtitle language when known)")
-	cmd.Flags().StringVar(&streamType, "stream-type", "audio", "reference stream type (audio|sub)")
-	cmd.Flags().StringVar(&subtitleExtension, "sub-ext", util.AcceptedSubtitleExtension, "filter subtitles by extension")
+	cmd.Flags().IntVarP(&maxParallel, "max-parallel", "p", defaultMaxParallel, "maximum number of parallel processes. 0 means --max-concurrent-threads")
+	cmd.Flags().StringVar(&streamLang, "stream", "", "only match against streams with this ISO 639-3 language code")
+	cmd.Flags().StringVar(&streamType, "stream-type", "", "only match against streams of this type (audio|sub)")
 	cmd.Flags().StringVar(&subtitleLang, "sub-lang", "", "subtitle ISO 639-3 language code (defaults to the subtitle filename)")
 	cmd.Flags().StringArrayVarP(&videoExtensions, "video-ext", "e", util.AcceptedVideoExtensions, "filter video files by extension")
-	cmd.Flags().StringVar(&videoLang, "video-lang", "", "reference stream ISO 639-3 language code (defaults to stream metadata)")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
+	cmd.Flags().StringVar(&videoLang, "video-lang", "", "ISO 639-3 language code of what is matched against (defaults to stream metadata)")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts, matching against the original or default audio")
 
 	return cmd
 }
 
-func displayList(out io.Writer, wd string, jobs []syncJob) {
+func displayList(out io.Writer, wd string, jobs []syncJob, videos map[string]videoInfo) {
 	lw := cmdutil.NewListWriter()
 	lw.AppendItem(wd)
-	for index, job := range jobs {
-		lw.Indent()
-		lw.AppendItem(index + 1)
-
-		lw.Indent()
+	lw.Indent()
+	for i, job := range jobs {
+		if i == 0 || jobs[i-1].video != job.video {
+			if i > 0 {
+				lw.UnIndent()
+			}
+			lw.AppendItem(job.video)
+			lw.Indent()
+			for _, r := range videos[job.video].references {
+				lw.AppendItem(pterm.Gray(r.label))
+			}
+		}
 		lw.AppendItem(job.subtitle)
-		lw.AppendItem(job.video)
-
-		lw.UnIndentAll()
 	}
 	fmt.Fprintln(out, lw.Render())
 }
@@ -168,17 +207,102 @@ func displayList(out io.Writer, wd string, jobs []syncJob) {
 type syncJob struct {
 	video    string
 	subtitle string
+	language string
+	forced   bool
+
+	reference reference
+}
+
+func (j syncJob) outFile() string {
+	return outputSubtitleName(j.video, j.language, j.forced)
+}
+
+// supportedJobs normalizes the language of subtitles, and leaves out unsupported ones.
+func supportedJobs(jobs []syncJob, languageOverride string) []syncJob {
+	var supported []syncJob
+	for _, job := range jobs {
+		job.language = normalizeLanguage(job.language)
+		if languageOverride != "" {
+			job.language = normalizeLanguage(languageOverride)
+		}
+		if !isSupportedLanguage(job.language) {
+			pterm.Warning.Printfln("Skipped subtitle %s because only English and French are supported", job.subtitle)
+			continue
+		}
+		supported = append(supported, job)
+	}
+	return supported
+}
+
+// probeVideos leaves out the subtitles of videos that cannot be read.
+func probeVideos(ctx context.Context, jobs []syncJob) ([]syncJob, map[string]videoInfo) {
+	videos := map[string]videoInfo{}
+	unreadable := map[string]bool{}
+	var readable []syncJob
+	for _, job := range jobs {
+		if _, ok := videos[job.video]; !ok && !unreadable[job.video] {
+			info, err := probeVideo(ctx, filepath.Join(config.WD, job.video), videoLang != "")
+			if ctx.Err() != nil {
+				return nil, nil
+			}
+			if err != nil {
+				pterm.Warning.Printfln("Skipped video %s: %v", job.video, err)
+				unreadable[job.video] = true
+			} else {
+				videos[job.video] = info
+			}
+		}
+		if !unreadable[job.video] {
+			readable = append(readable, job)
+		}
+	}
+	return readable, videos
+}
+
+// withoutReplacements leaves out subtitles that would be saved in place of another one, such as fra in place of fre.
+func withoutReplacements(jobs []syncJob, subtitleFiles []string) []syncJob {
+	return slices.DeleteFunc(slices.Clone(jobs), func(job syncJob) bool {
+		index := slices.IndexFunc(subtitleFiles, func(file string) bool {
+			// Many file systems ignore case.
+			return file != job.subtitle && strings.EqualFold(file, job.outFile())
+		})
+		if index >= 0 {
+			pterm.Warning.Printfln("Skipped subtitle %s because it would replace %s", job.subtitle, subtitleFiles[index])
+		}
+		return index >= 0
+	})
+}
+
+// checkOutputs returns an error if two subtitles would be saved to the same file.
+func checkOutputs(jobs []syncJob) error {
+	subtitles := map[string]string{}
+	for _, job := range jobs {
+		if other, ok := subtitles[job.outFile()]; ok {
+			return fmt.Errorf("both %s and %s would be saved as %s", other, job.subtitle, job.outFile())
+		}
+		subtitles[job.outFile()] = job.subtitle
+	}
+	return nil
+}
+
+// subtitleKind identifies subtitles of which each video has at most one.
+type subtitleKind struct {
+	language string
 	forced   bool
 }
 
-type referenceStreamKey struct {
-	video    string
-	language string
+func (k subtitleKind) String() string {
+	if k.forced {
+		return "forced " + displayLanguage(k.language)
+	}
+	return displayLanguage(k.language)
 }
 
-type episodeNumber struct {
-	season  int
-	episode int
+// unpairedSubtitles tells how many subtitles of a kind are left out, and how many videos have none.
+type unpairedSubtitles struct {
+	kind      subtitleKind
+	subtitles int
+	videos    int
 }
 
 type subtitleCandidate struct {
@@ -187,81 +311,94 @@ type subtitleCandidate struct {
 	language string
 }
 
-var episodeNumberRegexps = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)(?:^|[^a-z0-9])s(\d{1,2})\s*e(\d{1,4})(?:[^0-9]|$)`),
-	regexp.MustCompile(`(?i)(?:^|[^0-9])(\d{1,2})x(\d{1,4})(?:[^0-9]|$)`),
+func (c subtitleCandidate) kind() subtitleKind {
+	return subtitleKind{
+		language: normalizeLanguage(c.language),
+		forced:   c.subtitle.Kind == media.SubtitleKindForced,
+	}
 }
 
-func matchingSubtitles(videos []*media.File, subtitleFiles []string, extension string) ([]syncJob, []string) {
-	var jobs []syncJob
-	var ambiguousSubtitles []string
-	subtitlesByVideo := make([]map[string][]media.Subtitle, len(videos))
+// matchingSubtitles pairs subtitles with the video that they are named after. For each language, the other ones are paired
+// in alphabetical order with the remaining videos, unless there are not as many of both as most pairs could be wrong.
+func matchingSubtitles(videos []*media.File, subtitleFiles []string, extension string) ([]syncJob, []unpairedSubtitles) {
+	videos = slices.Clone(videos)
+	slices.SortStableFunc(videos, func(a, b *media.File) int {
+		return strings.Compare(normalizeMatchName(a.Name()), normalizeMatchName(b.Name()))
+	})
 	videosByName := make(map[string][]int, len(videos))
-	videosByEpisode := make(map[episodeNumber][]int, len(videos))
-
 	for index, video := range videos {
-		videosByName[normalizeMatchName(video.Name())] = append(videosByName[normalizeMatchName(video.Name())], index)
-		if episode, ok := episodeNumberFromName(video.Name()); ok {
-			videosByEpisode[episode] = append(videosByEpisode[episode], index)
-		}
+		name := normalizeMatchName(video.Name())
+		videosByName[name] = append(videosByName[name], index)
 	}
 
+	candidatesByVideo := make([][]subtitleCandidate, len(videos))
+	// Videos that have a subtitle named after them, and subtitles that are not named after a video.
+	named := map[subtitleKind]map[int]bool{}
+	unnamed := map[subtitleKind][]subtitleCandidate{}
 	for _, file := range subtitleFiles {
 		candidate, ok := parseSubtitleCandidate(filepath.Base(file), extension)
 		if !ok {
 			continue
 		}
 
-		videoIndices := videosByName[normalizeMatchName(candidate.baseName)]
-		if len(videoIndices) == 0 {
-			episode, ok := episodeNumberFromName(candidate.baseName)
-			if !ok {
-				continue
-			}
-			videoIndices = videosByEpisode[episode]
-			if len(videoIndices) > 1 {
-				ambiguousSubtitles = append(ambiguousSubtitles, candidate.subtitle.Name)
-				continue
-			}
-			if len(videoIndices) == 0 {
-				continue
+		kind := candidate.kind()
+		indices := videosByName[normalizeMatchName(candidate.baseName)]
+		if len(indices) == 0 {
+			unnamed[kind] = append(unnamed[kind], candidate)
+			continue
+		}
+		if named[kind] == nil {
+			named[kind] = map[int]bool{}
+		}
+		for _, index := range indices {
+			candidatesByVideo[index] = append(candidatesByVideo[index], candidate)
+			named[kind][index] = true
+		}
+	}
+
+	var unpaired []unpairedSubtitles
+	for kind, candidates := range unnamed {
+		var remaining []int
+		for index := range videos {
+			if !named[kind][index] {
+				remaining = append(remaining, index)
 			}
 		}
+		if len(candidates) != len(remaining) {
+			unpaired = append(unpaired, unpairedSubtitles{kind: kind, subtitles: len(candidates), videos: len(remaining)})
+			continue
+		}
 
-		for _, videoIndex := range videoIndices {
-			if subtitlesByVideo[videoIndex] == nil {
-				subtitlesByVideo[videoIndex] = make(map[string][]media.Subtitle)
-			}
-			subtitlesByVideo[videoIndex][candidate.language] = append(
-				subtitlesByVideo[videoIndex][candidate.language],
-				candidate.subtitle,
+		slices.SortStableFunc(candidates, func(a, b subtitleCandidate) int {
+			return strings.Compare(normalizeMatchName(a.baseName), normalizeMatchName(b.baseName))
+		})
+		for i, index := range remaining {
+			candidatesByVideo[index] = append(candidatesByVideo[index], candidates[i])
+		}
+	}
+	slices.SortFunc(unpaired, func(a, b unpairedSubtitles) int {
+		return strings.Compare(a.kind.String(), b.kind.String())
+	})
+
+	var jobs []syncJob
+	for index, video := range videos {
+		candidates := candidatesByVideo[index]
+		slices.SortFunc(candidates, func(a, b subtitleCandidate) int {
+			return cmp.Or(
+				strings.Compare(a.language, b.language),
+				strings.Compare(strings.ToLower(a.subtitle.Name), strings.ToLower(b.subtitle.Name)),
 			)
-		}
-	}
-
-	for videoIndex, video := range videos {
-		subtitlesByLanguage := subtitlesByVideo[videoIndex]
-		languages := make([]string, 0, len(subtitlesByLanguage))
-		for language := range subtitlesByLanguage {
-			languages = append(languages, language)
-		}
-		sort.Strings(languages)
-
-		for _, language := range languages {
-			subtitles := subtitlesByLanguage[language]
-			sort.Slice(subtitles, func(i, j int) bool {
-				return strings.ToLower(subtitles[i].Name) < strings.ToLower(subtitles[j].Name)
+		})
+		for _, candidate := range candidates {
+			jobs = append(jobs, syncJob{
+				video:    video.Basename(),
+				subtitle: candidate.subtitle.Name,
+				language: candidate.language,
+				forced:   candidate.kind().forced,
 			})
-			for _, subtitle := range subtitles {
-				jobs = append(jobs, syncJob{
-					video:    video.Basename(),
-					subtitle: subtitle.Name,
-					forced:   subtitle.Kind == media.SubtitleKindForced,
-				})
-			}
 		}
 	}
-	return jobs, ambiguousSubtitles
+	return jobs, unpaired
 }
 
 func parseSubtitleCandidate(filename, extension string) (subtitleCandidate, bool) {
@@ -301,122 +438,133 @@ func parseSubtitleCandidate(filename, extension string) (subtitleCandidate, bool
 	}, true
 }
 
-func episodeNumberFromName(name string) (episodeNumber, bool) {
-	for _, pattern := range episodeNumberRegexps {
-		matches := pattern.FindStringSubmatch(name)
-		if len(matches) != 3 {
-			continue
-		}
-
-		season, err := strconv.Atoi(matches[1])
-		if err != nil {
-			continue
-		}
-		episode, err := strconv.Atoi(matches[2])
-		if err != nil {
-			continue
-		}
-		return episodeNumber{season: season, episode: episode}, true
-	}
-	return episodeNumber{}, false
-}
-
 func normalizeMatchName(name string) string {
 	return util.RemoveDiacritics(strings.ToLower(name))
 }
 
-func process(ctx context.Context, out io.Writer, jobs []syncJob) error {
-	videoFiles := make([]string, len(jobs))
-	streams := make([]referenceStream, len(jobs))
-	streamsByVideoAndLanguage := make(map[referenceStreamKey]referenceStream)
-	for i, job := range jobs {
-		videoFiles[i] = job.video
-		subLang := languageForSubtitle(job.subtitle, subtitleLang)
-		language := streamLang
-		if language == "" {
-			language = subLang
-		}
+// source is a reference shared by several subtitles, to only read it once.
+type source struct {
+	syncer.Reference
+	trackers []*progress.Tracker
+}
 
-		key := referenceStreamKey{
-			video:    job.video,
-			language: language,
-		}
-		stream, ok := streamsByVideoAndLanguage[key]
-		if !ok {
-			videoPath := filepath.Join(config.WD, job.video)
-			var err error
-			stream, err = probeReferenceStream(ctx, videoPath, streamType, language)
-			if err != nil {
-				if streamLang == "" && language != "" {
-					return fmt.Errorf("failed to select a %s reference stream matching subtitle language %q for %s; specify --stream if the desired stream has language metadata, or correct the reference stream language tags: %w", streamType, language, job.video, err)
-				}
-				return fmt.Errorf("failed to select reference stream for %s: %w", job.video, err)
-			}
-			streamsByVideoAndLanguage[key] = stream
-			if streamLang == "" && language == "" {
-				pterm.Warning.Printfln("Could not infer a reference stream language from %s, using the default %s stream", job.subtitle, streamType)
-			}
-		}
-		streams[i] = stream
+type sourceKey struct {
+	video  string
+	stream int
+	file   string
+}
+
+func (j syncJob) sourceKey() sourceKey {
+	return sourceKey{video: j.video, stream: j.reference.stream, file: j.reference.file}
+}
+
+func newSource(ctx context.Context, job syncJob, info videoInfo, modelPath string) *source {
+	s := &source{}
+	r := job.reference
+	videoPath := filepath.Join(config.WD, job.video)
+	if videoLang != "" {
+		r.language = normalizeLanguage(videoLang)
 	}
 
-	padder := str.NewPadder(videoFiles)
-
-	return cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
-		for index, job := range jobs {
-			eg.Go(func() error {
-				subLang := languageForSubtitle(job.subtitle, subtitleLang)
-				paddingLength := padder.PaddingLength(job.video, 12)
-				tracker := &progress.Tracker{
-					DeferStart: true,
-					Message:    fmt.Sprintf("%s%*s", job.video, paddingLength, " "),
-					Total:      100,
+	switch r.kind {
+	case referenceKindAudio:
+		s.Reference = &syncer.AudioReference{
+			ModelPath: modelPath,
+			VideoPath: videoPath,
+			Stream:    r.stream,
+			Language:  r.language,
+			Duration:  info.duration,
+			OnProgress: func(p float64) {
+				for _, tracker := range s.trackers {
+					// Subtitles that needed fewer samples may already be done.
+					if !tracker.IsDone() {
+						// The last percent is for saving.
+						tracker.SetValue(int64(p * 99))
+					}
 				}
-				pw.AppendTracker(tracker)
+			},
+		}
+	case referenceKindSubtitle:
+		s.Reference = syncer.NewSubtitleReference(func() (aligner.Track, error) {
+			return syncer.ReadSubtitleStream(ctx, videoPath, r.stream, r.language)
+		})
+	default:
+		s.Reference = syncer.NewSubtitleReference(func() (aligner.Track, error) {
+			return syncer.ReadSubtitleFile(filepath.Join(config.WD, r.file), r.language)
+		})
+	}
+	return s
+}
 
-				s := syncer.
-					New(
-						job.video,
-						normalizeSubsyncLanguage(firstNonEmpty(videoLang, streams[index].language)),
-						job.subtitle,
-						subLang,
-						streams[index].index+1,
-						outputSubtitleName(job.video, subLang, job.forced),
-					).
+func process(ctx context.Context, out io.Writer, jobs []syncJob, videos map[string]videoInfo, modelPath string) error {
+	names := make([]string, len(jobs))
+	trackers := make([]*progress.Tracker, len(jobs))
+	sources := map[sourceKey]*source{}
+	for i, job := range jobs {
+		names[i] = job.outFile()
+		trackers[i] = &progress.Tracker{DeferStart: true, Total: 100}
+
+		key := job.sourceKey()
+		if sources[key] == nil {
+			sources[key] = newSource(ctx, job, videos[job.video], modelPath)
+		}
+		sources[key].trackers = append(sources[key].trackers, trackers[i])
+	}
+
+	padder := str.NewPadder(names)
+	errs := make([]error, len(jobs))
+	err := cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+		for i, job := range jobs {
+			trackers[i].Message = fmt.Sprintf("%s%*s", names[i], padder.PaddingLength(names[i], 1), " ")
+			pw.AppendTracker(trackers[i])
+
+			eg.Go(func() error {
+				errs[i] = syncer.
+					New(job.subtitle, job.language, sources[job.sourceKey()], names[i]).
 					SetOutput(out).
-					SetTracker(tracker)
-				return s.Run(ctx)
+					SetTracker(trackers[i]).
+					Run(ctx)
+				// Reported at the end, to not only show the first failure.
+				return nil
 			})
 		}
 	})
+	return errors.Join(append(errs, err)...)
 }
 
-func languageForSubtitle(subtitle, override string) string {
-	if override != "" {
-		return normalizeSubsyncLanguage(override)
+// prepareModel offers to download the speech model if it is needed. If the user declines, ok is false.
+func prepareModel(ctx context.Context, out io.Writer, p prompt.Prompter, jobs []syncJob) (path string, ok bool, err error) {
+	if !slices.ContainsFunc(jobs, func(j syncJob) bool { return j.reference.kind == referenceKindAudio }) {
+		return "", true, nil
+	}
+	if _, err := exec.LookPath(cmdutil.CommandParakeet); err != nil {
+		return "", false, fmt.Errorf("command not found: %s, which is part of whisper.cpp", cmdutil.CommandParakeet)
 	}
 
-	name := strings.TrimSuffix(filepath.Base(subtitle), filepath.Ext(subtitle))
-	if strings.EqualFold(filepath.Ext(name), ".forced") {
-		name = strings.TrimSuffix(name, filepath.Ext(name))
+	path, exists, err := parakeet.ModelPath()
+	if err != nil || exists {
+		return path, exists, err
 	}
 
-	languageStart := strings.LastIndex(name, ".")
-	if languageStart < 0 {
-		return ""
+	model := parakeet.DefaultModel
+	shouldDownload, err := p.Confirm(fmt.Sprintf("Download the speech model (%d MB)?", model.Size/1_000_000), true)
+	if err != nil || !shouldDownload {
+		return "", false, err
 	}
 
-	language := name[languageStart+1:]
-	if len(language) != 3 {
-		return ""
-	}
-	for _, char := range language {
-		if (char < 'a' || char > 'z') && (char < 'A' || char > 'Z') {
-			return ""
-		}
-	}
-
-	return normalizeSubsyncLanguage(language)
+	err = cmdutil.RunWithProgress(out, 1, 1, func(eg *errgroup.Group, pw progress.Writer) {
+		tracker := &progress.Tracker{Message: filepath.Base(path) + " ", Total: model.Size}
+		pw.AppendTracker(tracker)
+		eg.Go(func() error {
+			if err := model.Download(ctx, path, tracker.SetValue); err != nil {
+				tracker.MarkAsErrored()
+				return err
+			}
+			tracker.MarkAsDone()
+			return nil
+		})
+	})
+	return path, err == nil, err
 }
 
 func outputSubtitleName(video, language string, forced bool) string {
@@ -428,21 +576,4 @@ func outputSubtitleName(video, language string, forced bool) string {
 		name += ".forced"
 	}
 	return name + ".srt"
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
-}
-
-func normalizeSubsyncLanguage(language string) string {
-	language = strings.ToLower(strings.TrimSpace(language))
-	if language == "fra" || language == "fr" {
-		return "fre"
-	}
-	return language
 }
