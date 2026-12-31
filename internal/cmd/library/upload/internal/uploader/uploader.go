@@ -80,17 +80,7 @@ func (p *process) Run(ctx context.Context) error {
 	}
 	p.tracker.SetValue(1)
 
-	options := []string{
-		"--append",
-		"--inplace",
-		"--no-perms",
-		"--no-times",
-		"--progress",
-		p.file.FilePath(),
-		fmt.Sprintf("%s:%q", p.remoteHost, remoteParentDir),
-	}
-
-	rsync := exec.CommandContext(ctx, cmdutil.CommandRsync, options...)
+	rsync := newRsyncCommand(ctx, p.file.FilePath(), p.remoteHost, remoteParentDir)
 
 	bufOut := &cmdutil.SyncBuffer{}
 	bufErr := new(bytes.Buffer)
@@ -197,6 +187,26 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.MarkAsDone()
 	return nil
+}
+
+// newRsyncCommand returns the command that uploads a file to a directory of the remote host.
+func newRsyncCommand(ctx context.Context, filePath, remoteHost, remoteDir string) *exec.Cmd {
+	options := []string{
+		"--append",
+		"--inplace",
+		"--no-perms",
+		"--no-times",
+		"--progress",
+		filePath,
+		fmt.Sprintf("%s:%q", remoteHost, remoteDir),
+	}
+
+	rsync := exec.CommandContext(ctx, cmdutil.CommandRsync, options...)
+	// Since 3.2.4, Rsync escapes remote paths itself, which makes the quotes part of the path. The one shipped with macOS
+	// does not and needs them, so ask for the old behavior. It is set as a variable since macOS rejects the option.
+	rsync.Env = append(rsync.Environ(), "RSYNC_OLD_ARGS=1")
+
+	return rsync
 }
 
 func (p *process) uploadImageFile(_ context.Context, imageFilePath, targetFilePath string) error {
