@@ -14,7 +14,6 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/extract/internal/extractor"
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -171,7 +170,7 @@ func displayList(out io.Writer, wd string, entries []mkvEntry) {
 func process(ctx context.Context, w io.Writer, entries []mkvEntry) error {
 	padder := str.NewPadder(lo.Map(entries, func(e mkvEntry, _ int) string { return e.file }))
 
-	return cmdutil.RunWithProgress(w, len(entries), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+	return cmdutil.RunWithProgress(w, len(entries), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for _, entry := range entries {
 			eg.Go(func() error {
 				paddingLength := padder.PaddingLength(entry.file, 1)

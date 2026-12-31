@@ -11,7 +11,6 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/internal/cleaner"
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -131,7 +130,7 @@ func PrintSubtitles(w io.Writer, files []string) {
 func process(ctx context.Context, w io.Writer, subtitleFiles []string, keepOriginal bool) error {
 	padder := str.NewPadder(subtitleFiles)
 
-	err := cmdutil.RunWithProgress(w, len(subtitleFiles), runtime.NumCPU(), func(eg *errgroup.Group, pw progress.Writer) {
+	err := cmdutil.RunWithProgress(w, len(subtitleFiles), runtime.NumCPU(), func(eg *cmdutil.Group, pw progress.Writer) {
 		for _, subtitleFile := range subtitleFiles {
 			eg.Go(func() error {
 				subtitleFilePath := filepath.Join(config.WD, subtitleFile)

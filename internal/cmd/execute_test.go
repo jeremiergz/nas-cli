@@ -1,0 +1,81 @@
+package cmd
+
+import (
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/viper"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jeremiergz/nas-cli/internal/config"
+)
+
+// The output must end with a single blank line, whether it comes from Cobra or not.
+func Test_HasPrintedUsage_Matches_Cobra(t *testing.T) {
+	tests := map[string]struct {
+		args []string
+		want bool
+	}{
+		"success":              {args: []string{"run"}, want: false},
+		"runtime error":        {args: []string{"run", "fail"}, want: false},
+		"help":                 {args: []string{"--help"}, want: false},
+		"unknown command":      {args: []string{"unknown"}, want: false},
+		"unknown flag":         {args: []string{"run", "--unknown"}, want: true},
+		"unknown flag of root": {args: []string{"--unknown"}, want: true},
+		"too many arguments":   {args: []string{"run", "a", "b"}, want: true},
+	}
+
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			out := new(strings.Builder)
+			rootCmd := New()
+			rootCmd.AddCommand(&cobra.Command{
+				Use:  "run",
+				Args: cobra.MaximumNArgs(1),
+				RunE: func(_ *cobra.Command, args []string) error {
+					if len(args) > 0 {
+						return errors.New("failed")
+					}
+					return nil
+				},
+			})
+			rootCmd.SetOut(out)
+			rootCmd.SetErr(out)
+			rootCmd.SetArgs(tt.args)
+
+			called, err := rootCmd.ExecuteContextC(t.Context())
+
+			assert.Equal(t, tt.want, hasPrintedUsage(called, err))
+			assert.Equal(t, tt.want, strings.HasSuffix(out.String(), "\n\n"))
+		})
+	}
+}
+
+func Test_Fails_When_Configuration_Cannot_Be_Loaded(t *testing.T) {
+	previousDir := config.Dir
+	config.Dir = t.TempDir()
+	// Other tests also add their directory to the ones that are searched.
+	viper.Reset()
+	t.Cleanup(func() {
+		config.Dir, config.ErrLoad = previousDir, nil
+		viper.Reset()
+	})
+	path := filepath.Join(config.Dir, config.Filename)
+	require.NoError(t, os.WriteFile(path, []byte("invalid: ["), 0o600))
+
+	hasRun := false
+	rootCmd := New()
+	rootCmd.AddCommand(&cobra.Command{Use: "run", Run: func(*cobra.Command, []string) { hasRun = true }})
+	rootCmd.SetOut(io.Discard)
+	rootCmd.SetErr(io.Discard)
+	rootCmd.SetArgs([]string{"run"})
+
+	assert.ErrorContains(t, rootCmd.ExecuteContext(t.Context()), "could not read configuration file")
+	assert.False(t, hasRun)
+}

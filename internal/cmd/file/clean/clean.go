@@ -13,7 +13,6 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/file/clean/internal/cleaner"
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -145,7 +144,7 @@ func New() *cobra.Command {
 func process(ctx context.Context, w io.Writer, files []*media.File) error {
 	padder := str.NewPadder(lo.Map(files, func(file *media.File, _ int) string { return file.Basename() }))
 
-	return cmdutil.RunWithProgress(w, len(files), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+	return cmdutil.RunWithProgress(w, len(files), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for _, file := range files {
 			eg.Go(func() error {
 				paddingLength := padder.PaddingLength(file.Basename(), 1)

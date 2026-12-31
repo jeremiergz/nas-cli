@@ -15,7 +15,6 @@ import (
 	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/internal/cleaner"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/merge/internal/merger"
@@ -179,7 +178,7 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 
 	padder := str.NewPadder(allFileNames)
 
-	return cmdutil.RunWithProgress(w, totalTrackers, maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+	return cmdutil.RunWithProgress(w, totalTrackers, maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for _, file := range files {
 			eg.Go(func() error {
 				// Clean each subtitle sequentially, then merge.

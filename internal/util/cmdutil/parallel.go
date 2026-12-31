@@ -12,21 +12,39 @@ import (
 // Used when neither the command nor --max-concurrent-threads sets a limit.
 const defaultMaxConcurrentGoroutines = 1000
 
+// Group is an [errgroup.Group] whose tasks end the output of the application if they panic.
+type Group struct {
+	group *errgroup.Group
+}
+
+// Go works as in [errgroup.Group.Go].
+func (g *Group) Go(task func() error) {
+	g.group.Go(func() error {
+		defer ExitOnPanic()
+		return task()
+	})
+}
+
+// Wait works as in [errgroup.Group.Wait].
+func (g *Group) Wait() error {
+	return g.group.Wait()
+}
+
 // NewGroup returns a group for independent tasks that must all run even if one of them fails.
 // At most limit tasks run at once. If limit is not positive, --max-concurrent-threads applies instead.
 // Use [LimitOrDefault] for limits that --max-concurrent-threads must be able to override.
-func NewGroup(limit int) *errgroup.Group {
+func NewGroup(limit int) *Group {
 	eg := &errgroup.Group{}
 	eg.SetLimit(parallelLimit(limit))
-	return eg
+	return &Group{group: eg}
 }
 
 // NewGroupWithContext returns a group for tasks that are useless on their own:
 // the returned context is cancelled as soon as one of them fails. Its limit works as in [NewGroup].
-func NewGroupWithContext(ctx context.Context, limit int) (*errgroup.Group, context.Context) {
+func NewGroupWithContext(ctx context.Context, limit int) (*Group, context.Context) {
 	eg, ctx := errgroup.WithContext(ctx)
 	eg.SetLimit(parallelLimit(limit))
-	return eg, ctx
+	return &Group{group: eg}, ctx
 }
 
 // LimitOrDefault returns --max-concurrent-threads if it is set, or else the given default.
@@ -53,12 +71,13 @@ func RunWithProgress(
 	out io.Writer,
 	trackersCount int,
 	limit int,
-	queue func(eg *errgroup.Group, pw progress.Writer),
+	queue func(eg *Group, pw progress.Writer),
 ) error {
 	pw := newProgressWriter(out, trackersCount)
 	rendered := make(chan struct{})
 	go func() {
 		defer close(rendered)
+		defer ExitOnPanic()
 		pw.Render()
 	}()
 

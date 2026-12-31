@@ -58,6 +58,7 @@ func (b *SyncBuffer) Messages() string {
 func WatchProgress(tracker *progress.Tracker, output *SyncBuffer, onOutput func(output string)) {
 	refreshInterval := RefreshInterval()
 	go func() {
+		defer ExitOnPanic()
 		for !tracker.IsDone() {
 			onOutput(output.Unread())
 			time.Sleep(refreshInterval)

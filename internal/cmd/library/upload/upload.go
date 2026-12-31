@@ -19,7 +19,6 @@ import (
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/library/upload/internal/uploader"
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -304,7 +303,7 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 		permissionsDepth = 1
 	}
 
-	return cmdutil.RunWithProgress(out, len(uploads), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+	return cmdutil.RunWithProgress(out, len(uploads), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for _, upload := range uploads {
 			eg.Go(func() error {
 				paddingLength := padder.PaddingLength(upload.DisplayName, 1)

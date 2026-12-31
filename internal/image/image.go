@@ -15,7 +15,6 @@ import (
 
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
@@ -93,7 +92,7 @@ func SetDPI(ctx context.Context, inputPath string) error {
 	exiftool.Stderr = bufErr
 
 	if err := exiftool.Run(); err != nil {
-		return fmt.Errorf("failed to run ExifTool: %w\n%s", err, bufErr.String())
+		return fmt.Errorf("failed to run ExifTool: %w\n%s", err, strings.TrimSpace(bufErr.String()))
 	}
 
 	return nil
@@ -102,8 +101,7 @@ func SetDPI(ctx context.Context, inputPath string) error {
 // Converts a slice of images to meet the media server requirements.
 func ConvertToRequirements(ctx context.Context, images []*Image) error {
 	// Conversion is CPU-bound and each decoded image is large, so bound it by CPU count.
-	eg, ctx := errgroup.WithContext(ctx)
-	eg.SetLimit(runtime.NumCPU())
+	eg, ctx := cmdutil.NewGroupWithContext(ctx, runtime.NumCPU())
 
 	for _, img := range images {
 		eg.Go(func() error {

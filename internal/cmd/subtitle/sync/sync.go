@@ -14,7 +14,6 @@ import (
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/parakeet"
@@ -515,7 +514,7 @@ func process(ctx context.Context, out io.Writer, jobs []syncJob, videos map[stri
 
 	padder := str.NewPadder(names)
 	errs := make([]error, len(jobs))
-	err := cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *errgroup.Group, pw progress.Writer) {
+	err := cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for i, job := range jobs {
 			trackers[i].Message = fmt.Sprintf("%s%*s", names[i], padder.PaddingLength(names[i], 1), " ")
 			pw.AppendTracker(trackers[i])
@@ -554,7 +553,7 @@ func prepareModel(ctx context.Context, out io.Writer, p prompt.Prompter, jobs []
 		return "", false, err
 	}
 
-	err = cmdutil.RunWithProgress(out, 1, 1, func(eg *errgroup.Group, pw progress.Writer) {
+	err = cmdutil.RunWithProgress(out, 1, 1, func(eg *cmdutil.Group, pw progress.Writer) {
 		tracker := &progress.Tracker{Message: filepath.Base(path) + " ", Total: model.Size}
 		pw.AppendTracker(tracker)
 		eg.Go(func() error {

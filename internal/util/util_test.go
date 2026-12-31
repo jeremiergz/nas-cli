@@ -1,6 +1,7 @@
 package util
 
 import (
+	"errors"
 	"sync"
 	"testing"
 
@@ -27,4 +28,9 @@ func Test_SortAlphabetically_Ignores_Case(t *testing.T) {
 	list := []string{"beta", "Gamma", "Alpha"}
 	SortAlphabetically(list)
 	assert.Equal(t, []string{"Alpha", "beta", "Gamma"}, list)
+}
+
+func Test_ErrorFromStrings_Has_No_Trailing_Line_Break(t *testing.T) {
+	err := ErrorFromStrings(errors.New("failed"), "first\nsecond\r\n", "\n", "", "third\n")
+	assert.EqualError(t, err, "failed\nfirst\nsecond\nthird")
 }

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"go.yaml.in/yaml/v4"
@@ -101,6 +100,9 @@ var (
 		KeyTMDBAPIKey,
 	}
 
+	// ErrLoad is set when the configuration file exists but cannot be read.
+	ErrLoad error
+
 	// UID is the processed files owner to set.
 	UID int
 
@@ -117,8 +119,8 @@ func init() {
 		viper.AutomaticEnv()
 		if err := viper.ReadInConfig(); err != nil {
 			if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
-				pterm.Error.WithWriter(os.Stderr).Printfln("could not read configuration file: %v", err)
-				os.Exit(1)
+				ErrLoad = fmt.Errorf("could not read configuration file: %w", err)
+				return
 			}
 		}
 

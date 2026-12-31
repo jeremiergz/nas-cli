@@ -7,7 +7,6 @@ import (
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/stretchr/testify/assert"
-	"golang.org/x/sync/errgroup"
 )
 
 func Test_ParallelLimit(t *testing.T) {
@@ -55,7 +54,7 @@ func Test_RunWithProgress_Renders_All_Tasks_When_One_Fails(t *testing.T) {
 	out := &SyncBuffer{}
 	var completed atomic.Int32
 
-	err := RunWithProgress(out, 3, 1, func(eg *errgroup.Group, pw progress.Writer) {
+	err := RunWithProgress(out, 3, 1, func(eg *Group, pw progress.Writer) {
 		for _, name := range []string{"first", "second", "third"} {
 			eg.Go(func() error {
 				tracker := &progress.Tracker{Message: name, Total: 100}
@@ -79,5 +78,5 @@ func Test_RunWithProgress_Renders_All_Tasks_When_One_Fails(t *testing.T) {
 }
 
 func Test_RunWithProgress_Returns_Without_Tasks(t *testing.T) {
-	assert.NoError(t, RunWithProgress(&SyncBuffer{}, 0, 0, func(*errgroup.Group, progress.Writer) {}))
+	assert.NoError(t, RunWithProgress(&SyncBuffer{}, 0, 0, func(*Group, progress.Writer) {}))
 }

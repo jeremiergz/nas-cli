@@ -25,6 +25,8 @@ func main() {
 }
 
 func run() int {
+	defer cmdutil.ExitOnPanic()
+
 	pterm.DefaultInteractiveTextInput.TextStyle = pterm.NewStyle(pterm.FgGray)
 
 	pterm.Error.Prefix = pterm.Prefix{Text: " " + cmdutil.SymbolError, Style: pterm.NewStyle(pterm.FgRed)}
@@ -60,7 +62,7 @@ func run() int {
 	rootCmd.AddCommand(version.New())
 
 	// The first interrupt cancels running commands so they can clean up (e.g. restore merged files).
-	// Once cancelled, signal handling is reset so a second interrupt terminates the process.
+	// Once cancelled, a second interrupt terminates the process.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// Closing the terminal also cancels, except with nohup. This one is never reset,
@@ -70,17 +72,31 @@ func run() int {
 		ctx, stopHangup = signal.NotifyContext(ctx, syscall.SIGHUP)
 		defer stopHangup()
 	}
-	go func() {
-		<-ctx.Done()
+	context.AfterFunc(ctx, func() {
+		interrupts := make(chan os.Signal, 1)
+		signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
 		stop()
-	}()
+
+		sig := <-interrupts
+		if sig == os.Interrupt {
+			// The terminal shows ^C without a line break, so its line has to be ended first.
+			cmdutil.EndOutput(true)
+		}
+		cmdutil.EndOutput(true)
+
+		code := 1
+		if number, ok := sig.(syscall.Signal); ok {
+			code = 128 + int(number)
+		}
+		os.Exit(code)
+	})
 
 	// Runs on every exit path, including failed commands, so connections are always closed.
 	defer func() { _ = svc.SFTP.Disconnect() }()
 
 	pterm.SetDefaultOutput(rootCmd.OutOrStdout())
 
-	if err := rootCmd.ExecuteContext(ctx); err != nil {
+	if err := cmd.Execute(ctx, rootCmd); err != nil {
 		return 1
 	}
 

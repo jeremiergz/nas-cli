@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -29,13 +30,19 @@ func New() *cobra.Command {
 		Use:   config.AppName,
 		Short: desc,
 		Long:  desc + ".",
-		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			// Arguments are valid from here on, so errors no longer come from a misuse of the command.
 			cmd.SilenceUsage = true
+
+			if config.ErrLoad != nil {
+				return config.ErrLoad
+			}
 
 			if cmdutil.DebugMode {
 				fmt.Fprintf(cmd.OutOrStdout(), "%s PersistentPreRun\n", cmd.CommandPath())
 			}
+
+			return nil
 		},
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
 			if cmdutil.DebugMode {
@@ -53,4 +60,21 @@ func New() *cobra.Command {
 	cmd.PersistentFlags().IntVar(&cmdutil.MaxConcurrentGoroutines, "max-concurrent-threads", 0, "maximum number of concurrent threads (default depends on the command)")
 
 	return cmd
+}
+
+// Execute runs the called command, and ends its output.
+func Execute(ctx context.Context, rootCmd *cobra.Command) error {
+	called, err := rootCmd.ExecuteContextC(ctx)
+
+	if !hasPrintedUsage(called, err) {
+		cmdutil.EndOutput(err != nil)
+	}
+
+	return err
+}
+
+// hasPrintedUsage reports whether Cobra printed the usage because of an error, which already ends with a blank line.
+// An unknown command is not marked as called, and only gets a hint.
+func hasPrintedUsage(called *cobra.Command, err error) bool {
+	return err != nil && called.CalledAs() != "" && !called.SilenceUsage
 }

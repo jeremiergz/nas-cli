@@ -39,6 +39,8 @@ func RemoveDiacritics(s string) string {
 func ErrorFromStrings(err error, messages ...string) error {
 	errs := []error{err}
 	for _, message := range messages {
+		// Commands end their output with a line break, which would add a blank line after the error.
+		message = strings.TrimRight(message, "\r\n")
 		if message != "" {
 			errs = append(errs, errors.New(message))
 		}
