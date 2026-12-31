@@ -63,6 +63,13 @@ func run() int {
 	// Once cancelled, signal handling is reset so a second interrupt terminates the process.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Closing the terminal also cancels, except with nohup. This one is never reset,
+	// as the system and the shell may both send it.
+	if !signal.Ignored(syscall.SIGHUP) {
+		var stopHangup context.CancelFunc
+		ctx, stopHangup = signal.NotifyContext(ctx, syscall.SIGHUP)
+		defer stopHangup()
+	}
 	go func() {
 		<-ctx.Done()
 		stop()
