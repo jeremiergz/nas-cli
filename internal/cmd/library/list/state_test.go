@@ -94,13 +94,23 @@ func Test_Show_LoadSeasons_Computes_State(t *testing.T) {
 	}
 }
 
-func Test_PrintMovies_Sorts_Folders(t *testing.T) {
-	groups := map[string][]*movie{"/c": {}, "/a": {{Name: "Movie", State: stateComplete}}, "/b": {}}
-	for range 10 {
-		out := new(strings.Builder)
-		printMovies(out, groups)
-		assert.Regexp(t, `(?s)/a  1 movie\n.*/b  0 movies\n.*/c  0 movies\n.*Movie  complete`, pterm.RemoveColorFromString(out.String()))
-	}
+func Test_Print_Shows_Items_Under_Their_Folder(t *testing.T) {
+	out := new(strings.Builder)
+	printMovies(out, map[string][]*movie{
+		"/c": {{Name: "Alien", State: statePartial}},
+		"/a": {{Name: "b", State: stateComplete}, {Name: "A", State: stateComplete}},
+		"/b": {},
+	})
+	assert.Regexp(t, `(?s)/a  2 movies\n.*A      complete\n.*b      complete\n.*/b  0 movies\n.*/c  1 movie\n.*Alien  partial`,
+		pterm.RemoveColorFromString(out.String()))
+
+	out.Reset()
+	printShows(out, map[string][]*show{
+		"/b": {{Name: "Dark", State: stateComplete}},
+		"/a": {{Name: "Lost", State: stateComplete}},
+	})
+	assert.Regexp(t, `(?s)/a  1 show\n.*Lost  complete\n.*/b  1 show\n.*Dark  complete`,
+		pterm.RemoveColorFromString(out.String()))
 }
 
 func Test_Show_LoadSeasons_Sorts_Seasons_By_Number(t *testing.T) {

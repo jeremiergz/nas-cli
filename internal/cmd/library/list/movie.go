@@ -51,11 +51,6 @@ func newMovieCmd() *cobra.Command {
 				return err
 			}
 
-			if len(folders) == 0 {
-				ui.PrintSuccess("No movie found")
-				return nil
-			}
-
 			err = processMovies(cmd.Context(), out, folders, movieName)
 			if err != nil {
 				return err
@@ -139,29 +134,32 @@ func processMovies(
 }
 
 func printMovies(out io.Writer, moviesGroupedByFolder map[string][]*movie) {
-	lw := ui.NewTree()
+	movies := lo.Flatten(slices.Collect(maps.Values(moviesGroupedByFolder)))
+	if len(movies) == 0 {
+		ui.PrintSuccess("No movie found")
+		return
+	}
 
-	movies := []*movie{}
+	lw := ui.NewTree()
+	nameWidth := ui.MaxWidth(lo.Map(movies, func(m *movie, _ int) string { return m.Name }))
 
 	for _, folder := range slices.Sorted(maps.Keys(moviesGroupedByFolder)) {
 		movieGroup := moviesGroupedByFolder[folder]
+		sortMovies(movieGroup)
+
 		lw.AppendItem(ui.IconFolder.Title(filepath.Clean(folder), ui.Count(len(movieGroup), "movie")))
-		movies = append(movies, movieGroup...)
-	}
-
-	sortMovies(movies)
-	nameWidth := ui.MaxWidth(lo.Map(movies, func(m *movie, _ int) string { return m.Name }))
-
-	lw.Indent()
-	for _, movie := range movies {
-		lw.AppendItem(movie.State.label(movie.Name, nameWidth))
-		if flagExtended {
-			for _, file := range movie.Files {
-				lw.Indent()
-				lw.AppendItem(ui.File(file))
-				lw.UnIndent()
+		lw.Indent()
+		for _, movie := range movieGroup {
+			lw.AppendItem(movie.State.label(movie.Name, nameWidth))
+			if flagExtended {
+				for _, file := range movie.Files {
+					lw.Indent()
+					lw.AppendItem(ui.File(file))
+					lw.UnIndent()
+				}
 			}
 		}
+		lw.UnIndent()
 	}
 
 	fmt.Fprintln(out, lw.Render())

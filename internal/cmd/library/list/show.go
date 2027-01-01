@@ -56,11 +56,6 @@ func newAnimeCmd() *cobra.Command {
 				return err
 			}
 
-			if len(folders) == 0 {
-				ui.PrintSuccess("No show found")
-				return nil
-			}
-
 			err = processShows(ctx, out, folders, animeName)
 			if err != nil {
 				return err
@@ -96,11 +91,6 @@ func newTVShowCmd() *cobra.Command {
 			folders, err := listFolders(ctx, tvShowsFolders)
 			if err != nil {
 				return err
-			}
-
-			if len(folders) == 0 {
-				ui.PrintSuccess("No show found")
-				return nil
 			}
 
 			err = processShows(ctx, out, folders, tvShowName)
@@ -186,42 +176,45 @@ func processShows(
 }
 
 func printShows(out io.Writer, showsGroupedByFolder map[string][]*show) {
-	lw := ui.NewTree()
+	shows := lo.Flatten(slices.Collect(maps.Values(showsGroupedByFolder)))
+	if len(shows) == 0 {
+		ui.PrintSuccess("No show found")
+		return
+	}
 
-	shows := []*show{}
+	lw := ui.NewTree()
+	nameWidth := ui.MaxWidth(lo.Map(shows, func(s *show, _ int) string { return s.Name }))
 
 	for _, folder := range slices.Sorted(maps.Keys(showsGroupedByFolder)) {
 		showGroup := showsGroupedByFolder[folder]
+		sortShows(showGroup)
+
 		lw.AppendItem(ui.IconFolder.Title(filepath.Clean(folder), ui.Count(len(showGroup), "show")))
-		shows = append(shows, showGroup...)
-	}
-
-	sortShows(shows)
-	nameWidth := ui.MaxWidth(lo.Map(shows, func(s *show, _ int) string { return s.Name }))
-
-	lw.Indent()
-	for _, show := range shows {
-		lw.AppendItem(show.State.label(show.Name, nameWidth))
-		if flagExtended {
-			for _, file := range show.Files {
-				lw.Indent()
-				lw.AppendItem(ui.File(file))
-				lw.UnIndent()
-			}
-			for _, season := range show.Seasons {
-				lw.Indent()
-				lw.AppendItem(season.Name)
-				lw.Indent()
-				for _, file := range season.Files {
+		lw.Indent()
+		for _, show := range showGroup {
+			lw.AppendItem(show.State.label(show.Name, nameWidth))
+			if flagExtended {
+				for _, file := range show.Files {
+					lw.Indent()
 					lw.AppendItem(ui.File(file))
+					lw.UnIndent()
 				}
-				for _, episode := range season.Episodes {
-					lw.AppendItem(ui.File(episode))
+				for _, season := range show.Seasons {
+					lw.Indent()
+					lw.AppendItem(season.Name)
+					lw.Indent()
+					for _, file := range season.Files {
+						lw.AppendItem(ui.File(file))
+					}
+					for _, episode := range season.Episodes {
+						lw.AppendItem(ui.File(episode))
+					}
+					lw.UnIndent()
+					lw.UnIndent()
 				}
-				lw.UnIndent()
-				lw.UnIndent()
 			}
 		}
+		lw.UnIndent()
 	}
 
 	fmt.Fprintln(out, lw.Render())
