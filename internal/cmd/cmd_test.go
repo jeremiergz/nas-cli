@@ -24,7 +24,7 @@ func Test_Initializes_Ownership_For(t *testing.T) {
 		"library list",
 		"library list movies",
 		"library match",
-		"library match movies",
+		"library match tvshows",
 		"library missing",
 		"library upload",
 		"library upload movies",

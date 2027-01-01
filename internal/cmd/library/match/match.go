@@ -20,7 +20,7 @@ func New() *cobra.Command {
 		Aliases: []string{"mt"},
 		Short:   matchDesc,
 		Long:    matchDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Args:    cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			err := svc.SFTP.Connect()
 			if err != nil {
@@ -32,16 +32,13 @@ func New() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			out := cmd.OutOrStdout()
 
-			selectedOption, err := prompt.SelectMediaType("movies", "tvshows", "animes")
+			selectedOption, err := prompt.SelectMediaType("tvshows", "animes")
 			if err != nil {
 				return err
 			}
 
 			var subCmd *cobra.Command
 			switch selectedOption {
-			case "movies":
-				subCmd = newMovieCmd()
-
 			case "tvshows":
 				subCmd = newTVShowCmd()
 
@@ -63,7 +60,6 @@ func New() *cobra.Command {
 
 	cmd.PersistentFlags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 	cmd.AddCommand(newAnimeCmd())
-	cmd.AddCommand(newMovieCmd())
 	cmd.AddCommand(newTVShowCmd())
 
 	return cmd
