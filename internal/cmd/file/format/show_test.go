@@ -17,7 +17,6 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 func Test_Show_With_Dry_Run(t *testing.T) {
@@ -37,32 +36,22 @@ func Test_Show_With_Dry_Run(t *testing.T) {
 		"test.s02e05.mkv",
 	}
 	prepareShows(t, tempDir, baseFiles)
-	lw := cmdutil.NewListWriter()
-	lw.AppendItem(fmt.Sprintf("%s (1 show)", tempDir))
-	lw.Indent()
-	lw.AppendItem("Test (2 seasons / 10 episodes)")
-
-	lw.Indent()
-	lw.AppendItem(fmt.Sprintf("%s (%d episodes)", "Season 1", 5))
-	lw.Indent()
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S01E01.mkv", pterm.Gray("test.s01e01.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S01E02.mkv", pterm.Gray("test.s01e02.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S01E03.mkv", pterm.Gray("test.s01e03.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S01E04.mkv", pterm.Gray("test.s01e04.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S01E05.mkv", pterm.Gray("test.s01e05.mkv")))
-	lw.UnIndent()
-	lw.UnIndent()
-
-	lw.Indent()
-	lw.AppendItem(fmt.Sprintf("%s (%d episodes)", "Season 2", 5))
-	lw.Indent()
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S02E01.mkv", pterm.Gray("test.s02e01.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S02E02.mkv", pterm.Gray("test.s02e02.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S02E03.mkv", pterm.Gray("test.s02e03.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S02E04.mkv", pterm.Gray("test.s02e04.mkv")))
-	lw.AppendItem(fmt.Sprintf("%s  <-  %s", "Test - S02E05.mkv", pterm.Gray("test.s02e05.mkv")))
-	lw.UnIndent()
-	lw.UnIndent()
+	want := strings.Join([]string{
+		"── \uf07b  " + tempDir + "  1 show",
+		"   └─ \uf26c  Test  2 seasons · 10 episodes",
+		"      ├─ Season 1  5 episodes",
+		"      │  ├─ \uf1c8  Test - S01E01.mkv  ←  test.s01e01.mkv",
+		"      │  ├─ \uf1c8  Test - S01E02.mkv  ←  test.s01e02.mkv",
+		"      │  ├─ \uf1c8  Test - S01E03.mkv  ←  test.s01e03.mkv",
+		"      │  ├─ \uf1c8  Test - S01E04.mkv  ←  test.s01e04.mkv",
+		"      │  └─ \uf1c8  Test - S01E05.mkv  ←  test.s01e05.mkv",
+		"      └─ Season 2  5 episodes",
+		"         ├─ \uf1c8  Test - S02E01.mkv  ←  test.s02e01.mkv",
+		"         ├─ \uf1c8  Test - S02E02.mkv  ←  test.s02e02.mkv",
+		"         ├─ \uf1c8  Test - S02E03.mkv  ←  test.s02e03.mkv",
+		"         ├─ \uf1c8  Test - S02E04.mkv  ←  test.s02e04.mkv",
+		"         └─ \uf1c8  Test - S02E05.mkv  ←  test.s02e05.mkv",
+	}, "\n")
 
 	rootCMD := cmd.New()
 	rootCMD.AddCommand(New())
@@ -80,7 +69,7 @@ func Test_Show_With_Dry_Run(t *testing.T) {
 
 	assert.NoError(t, err)
 
-	assert.Equal(t, strings.TrimSpace(lw.Render()), strings.TrimSpace(output.String()))
+	assert.Equal(t, want, strings.TrimSpace(pterm.RemoveColorFromString(output.String())))
 }
 
 func Test_Show_Without_Options(t *testing.T) {
@@ -229,7 +218,7 @@ func Test_Show_With_Dry_Run_No_Files(t *testing.T) {
 	err := rootCMD.ExecuteContext(ctx)
 
 	assert.NoError(t, err)
-	assert.Contains(t, output.String(), "Nothing to process")
+	assert.Contains(t, output.String(), "No show to format")
 }
 
 func Test_Show_With_Yes_No_Files(t *testing.T) {
@@ -251,7 +240,7 @@ func Test_Show_With_Yes_No_Files(t *testing.T) {
 	err := rootCMD.ExecuteContext(ctx)
 
 	assert.NoError(t, err)
-	assert.Contains(t, output.String(), "Nothing to process")
+	assert.Contains(t, output.String(), "No show to format")
 }
 
 func Test_Show_With_Invalid_Directory(t *testing.T) {

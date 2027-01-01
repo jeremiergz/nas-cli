@@ -7,12 +7,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -44,7 +44,7 @@ func newShowCmd() *cobra.Command {
 			}
 
 			if len(shows) == 0 {
-				pterm.Success.Println("Nothing to process")
+				ui.PrintSuccess("No show to format")
 				return nil
 			}
 
@@ -74,7 +74,7 @@ func processShows(_ context.Context, w io.Writer, wd string, shows []*media.Show
 	for _, show := range shows {
 		fmt.Fprintln(w)
 
-		showName, err := p.Input("Name", show.Name())
+		showName, err := p.Input(ui.IconShow.Title("Name"), show.Name())
 		if err != nil {
 			return err
 		}
@@ -93,7 +93,7 @@ func processShows(_ context.Context, w io.Writer, wd string, shows []*media.Show
 					return err
 				}
 
-				pterm.Success.Println(episode.FullName())
+				ui.PrintSuccess("%s", episode.FullName())
 			}
 		}
 	}

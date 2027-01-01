@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -35,7 +35,7 @@ func newMovieCmd() *cobra.Command {
 			}
 
 			if len(movies) == 0 {
-				pterm.Success.Println("Nothing to process")
+				ui.PrintSuccess("No movie to format")
 				return nil
 			}
 
@@ -63,12 +63,12 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 	for _, m := range movies {
 		fmt.Fprintln(w)
 
-		titleInput, err := p.Input("Name", m.Name())
+		titleInput, err := p.Input(ui.IconMovie.Title("Name"), m.Name())
 		if err != nil {
 			return err
 		}
 
-		yearInput, err := p.Input("Year", strconv.Itoa(m.Year()))
+		yearInput, err := p.Input(ui.IconCalendar.Title("Year"), strconv.Itoa(m.Year()))
 		if err != nil {
 			return err
 		}
@@ -90,7 +90,7 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 			return err
 		}
 
-		pterm.Success.Println(m.FullName())
+		ui.PrintSuccess("%s", m.FullName())
 	}
 
 	return nil

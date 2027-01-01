@@ -10,13 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pterm/pterm"
-	"github.com/samber/lo"
-
 	"github.com/jeremiergz/nas-cli/internal/image"
 	"github.com/jeremiergz/nas-cli/internal/media/internal/parser"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -92,27 +89,18 @@ func (m *Movie) SetYear(year int) {
 
 // Prints given movies array as a tree.
 func PrintMovies(out io.Writer, wd string, movies []*Movie) {
-	lw := cmdutil.NewListWriter()
-	moviesCount := len(movies)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(movies), "movie")))
 
-	lw.AppendItem(
-		fmt.Sprintf(
-			"%s (%d %s)",
-			wd,
-			moviesCount,
-			lo.Ternary(moviesCount <= 1, "movie", "movies"),
-		),
-	)
+	paths := make([]string, len(movies))
+	for i, m := range movies {
+		paths[i] = filepath.Join(fmt.Sprintf("%s (%d)", m.Name(), m.Year()), m.FullName())
+	}
+	width := ui.MaxWidth(paths)
 
 	lw.Indent()
-	for _, m := range movies {
-		lw.AppendItem(
-			fmt.Sprintf(
-				"%s  <-  %s",
-				filepath.Join(fmt.Sprintf("%s (%d)", m.Name(), m.Year()), m.FullName()),
-				pterm.Gray(m.Basename()),
-			),
-		)
+	for i, m := range movies {
+		lw.AppendItem(ui.IconMovie.Label(ui.Pad(paths[i], width)) + ui.Origin(m.Basename()))
 	}
 
 	fmt.Fprintln(out, lw.Render())

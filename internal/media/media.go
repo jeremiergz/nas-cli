@@ -10,11 +10,9 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/samber/lo"
-
 	"github.com/jeremiergz/nas-cli/internal/image"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -286,23 +284,14 @@ func (l imageLister) baseImages(dir, referenceName string) (imageFiles []*image.
 	return imageFiles, nil
 }
 
-// Prints given files array as a tree.
+// Prints given videos as a tree.
 func PrintFiles(out io.Writer, wd string, files []*File) {
-	lw := cmdutil.NewListWriter()
-	filesCount := len(files)
-
-	lw.AppendItem(
-		fmt.Sprintf(
-			"%s (%d %s)",
-			wd,
-			filesCount,
-			lo.Ternary(filesCount <= 1, "file", "files"),
-		),
-	)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(files), "video")))
 
 	lw.Indent()
 	for _, f := range files {
-		lw.AppendItem(f.Basename())
+		lw.AppendItem(ui.File(f.Basename()))
 	}
 
 	fmt.Fprintln(out, lw.Render())

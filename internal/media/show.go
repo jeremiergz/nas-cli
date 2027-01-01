@@ -12,13 +12,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 
 	"github.com/jeremiergz/nas-cli/internal/image"
 	"github.com/jeremiergz/nas-cli/internal/media/internal/parser"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
@@ -178,54 +177,23 @@ func (l imageLister) seasonImages(dir, referenceName string) (imageFiles []*imag
 
 // Prints given shows as a tree.
 func PrintShows(out io.Writer, wd string, shows []*Show) {
-	lw := cmdutil.NewListWriter()
-	showsCount := len(shows)
-
-	lw.AppendItem(
-		fmt.Sprintf(
-			"%s (%d %s)",
-			wd,
-			showsCount,
-			lo.Ternary(showsCount <= 1, "show", "shows"),
-		),
-	)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(shows), "show")))
 
 	lw.Indent()
 	for _, show := range shows {
-		lw.AppendItem(
-			fmt.Sprintf(
-				"%s (%d %s / %d %s)",
-				show.Name(),
-				show.SeasonsCount(),
-				lo.Ternary(show.SeasonsCount() <= 1, "season", "seasons"),
-				show.EpisodesCount(),
-				lo.Ternary(show.EpisodesCount() <= 1, "episode", "episodes"),
-			),
-		)
+		lw.AppendItem(ui.IconShow.Title(show.Name(),
+			ui.Count(show.SeasonsCount(), "season"),
+			ui.Count(show.EpisodesCount(), "episode"),
+		))
 
 		lw.Indent()
 		for _, season := range show.Seasons() {
-			episodesCount := len(season.Episodes())
-			episodeStr := "episodes"
-			if episodesCount == 1 {
-				episodeStr = "episode"
-			}
-			lw.AppendItem(
-				fmt.Sprintf(
-					"%s (%d %s)",
-					season.Name(),
-					episodesCount,
-					episodeStr,
-				),
-			)
+			lw.AppendItem(season.Name() + "  " + ui.Details(ui.Count(len(season.Episodes()), "episode")))
+
 			lw.Indent()
 			for _, episode := range season.Episodes() {
-				lw.AppendItem(fmt.Sprintf(
-					"%s  <-  %s",
-					episode.FullName(),
-					pterm.Gray(episode.Basename()),
-				),
-				)
+				lw.AppendItem(ui.IconVideo.Label(episode.FullName()) + ui.Origin(episode.Basename()))
 			}
 			lw.UnIndent()
 		}

@@ -3,7 +3,6 @@ package format
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,7 +16,6 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 // Records calls and returns pre-configured responses.
@@ -71,16 +69,8 @@ func Test_Movie_With_Dry_Run(t *testing.T) {
 	}
 	prepareMovies(t, tempDir, baseFiles)
 
-	lw := cmdutil.NewListWriter()
-	lw.AppendItem(fmt.Sprintf("%s (1 movie)", tempDir))
-	lw.Indent()
-	lw.AppendItem(
-		fmt.Sprintf(
-			"%s  <-  %s",
-			filepath.Join("Random Movie Name (1992)", "Random Movie Name (1992).mkv"),
-			pterm.Gray("Random.Movie.Name.1992.mkv"),
-		),
-	)
+	want := "── \uf07b  " + tempDir + "  1 movie\n" +
+		"   └─ \uf008  Random Movie Name (1992)/Random Movie Name (1992).mkv  ←  Random.Movie.Name.1992.mkv"
 
 	rootCMD := cmd.New()
 	rootCMD.AddCommand(New())
@@ -97,7 +87,7 @@ func Test_Movie_With_Dry_Run(t *testing.T) {
 	err := rootCMD.ExecuteContext(ctx)
 
 	assert.NoError(t, err)
-	assert.Equal(t, strings.TrimSpace(lw.Render()), strings.TrimSpace(output.String()))
+	assert.Equal(t, want, strings.TrimSpace(pterm.RemoveColorFromString(output.String())))
 }
 
 func Test_Movie_With_Dry_Run_No_Files(t *testing.T) {
@@ -119,7 +109,7 @@ func Test_Movie_With_Dry_Run_No_Files(t *testing.T) {
 	err := rootCMD.ExecuteContext(ctx)
 
 	assert.NoError(t, err)
-	assert.Contains(t, output.String(), "Nothing to process")
+	assert.Contains(t, output.String(), "No movie to format")
 }
 
 func Test_Movie_Without_Options(t *testing.T) {
@@ -244,7 +234,7 @@ func Test_Movie_With_Yes_No_Files(t *testing.T) {
 	err := rootCMD.ExecuteContext(ctx)
 
 	assert.NoError(t, err)
-	assert.Contains(t, output.String(), "Nothing to process")
+	assert.Contains(t, output.String(), "No movie to format")
 }
 
 func Test_Movie_With_Invalid_Directory(t *testing.T) {
@@ -326,9 +316,9 @@ func Test_Movie_Rename_Error(t *testing.T) {
 	rootCMD.SetArgs(args)
 	err := rootCMD.ExecuteContext(ctx)
 
-	// No files to process after removal, so we expect "Nothing to process".
+	// No files to process after removal, so we expect "No movie to format".
 	assert.NoError(t, err)
-	assert.Contains(t, output.String(), "Nothing to process")
+	assert.Contains(t, output.String(), "No movie to format")
 }
 
 func Test_Movie_ProcessMovies_With_Name_And_Year_Inputs(t *testing.T) {
