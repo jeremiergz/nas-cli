@@ -11,6 +11,7 @@ import (
 
 var (
 	matchDesc = "Create Plex matching files to facilitate future scans"
+	yes       bool
 )
 
 func New() *cobra.Command {
@@ -60,6 +61,7 @@ func New() *cobra.Command {
 		},
 	}
 
+	cmd.PersistentFlags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 	cmd.AddCommand(newAnimeCmd())
 	cmd.AddCommand(newMovieCmd())
 	cmd.AddCommand(newTVShowCmd())

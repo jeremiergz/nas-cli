@@ -99,7 +99,12 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 		return fmt.Errorf("could not stop spinner: %w", err)
 	}
 
-	p := prompt.NewInteractive()
+	var p prompt.Prompter
+	if yes {
+		p = prompt.NewAuto()
+	} else {
+		p = prompt.NewInteractive()
+	}
 	hasShowsToMatch := false
 
 	for _, remoteShow := range results {
