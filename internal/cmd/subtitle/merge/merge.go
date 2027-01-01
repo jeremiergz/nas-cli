@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
@@ -22,6 +21,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/str"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
@@ -72,7 +72,7 @@ func New() *cobra.Command {
 			}
 
 			if len(files) == 0 {
-				pterm.Success.Println("Nothing to process")
+				ui.PrintSuccess("No video to merge subtitles into")
 				return nil
 			}
 
@@ -90,8 +90,10 @@ func New() *cobra.Command {
 				p = prompt.NewInteractive()
 			}
 
+			subtitlesCount := lo.SumBy(files, func(f *media.File) int { return len(subtitleFileNames(selectedSubtitles(f))) })
 			shouldProcess, err := p.Confirm(
-				fmt.Sprintf("Process %d file(s)?", len(files)),
+				fmt.Sprintf("Merge %s into %s?",
+					ui.Count(subtitlesCount, "subtitle"), ui.Count(len(files), "video")),
 				true,
 			)
 			if err != nil {
@@ -126,35 +128,16 @@ func New() *cobra.Command {
 
 // Prints given files and their subtitles as a tree.
 func print(w io.Writer, files []*media.File) {
-	lw := cmdutil.NewListWriter()
-	filesCount := len(files)
-
-	lw.AppendItem(
-		fmt.Sprintf(
-			"%s (%d %s)",
-			config.WD,
-			filesCount,
-			lo.Ternary(filesCount <= 1, "file", "files"),
-		),
-	)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(config.WD, ui.Count(len(files), "video")))
 
 	lw.Indent()
 	for _, file := range files {
-		lw.AppendItem(file.Name())
+		lw.AppendItem(ui.IconVideo.Title(file.Basename()))
 
 		lw.Indent()
-		subtitles := selectedSubtitles(file)
-		for _, lang := range slices.Sorted(maps.Keys(subtitles)) {
-			flag := util.ToLanguageFlag(lang)
-			prefix := ""
-			if flag != "" {
-				prefix = flag
-			} else {
-				prefix = strings.ToUpper(lang[0:2])
-			}
-			for _, sub := range subtitles[lang] {
-				lw.AppendItem(fmt.Sprintf("%s  %s", prefix, sub.Name))
-			}
+		for _, name := range subtitleFileNames(selectedSubtitles(file)) {
+			lw.AppendItem(ui.SubtitleFile(name))
 		}
 		lw.UnIndent()
 	}

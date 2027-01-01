@@ -20,6 +20,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
@@ -125,7 +126,7 @@ func (p *process) Run(ctx context.Context) error {
 	}
 
 	if removedPGS > 0 {
-		cmdutil.AddTrackerNotice(p.tracker, fmt.Sprintf("removed %d PGS subtitle(s)", removedPGS))
+		cmdutil.AddTrackerNotice(p.tracker, "removed "+ui.Count(removedPGS, "PGS subtitle"))
 	}
 	for _, warning := range warnings {
 		cmdutil.AddTrackerNotice(p.tracker, warning)

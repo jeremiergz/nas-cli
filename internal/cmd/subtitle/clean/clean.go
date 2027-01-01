@@ -8,14 +8,13 @@ import (
 	"runtime"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
-	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/internal/cleaner"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/str"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
@@ -56,7 +55,7 @@ func New() *cobra.Command {
 			}
 
 			if len(subtitleFiles) == 0 {
-				pterm.Success.Println("No subtitle file to process")
+				ui.PrintSuccess("No subtitle to clean")
 				return nil
 			}
 
@@ -75,7 +74,7 @@ func New() *cobra.Command {
 			}
 
 			shouldProcess, err := p.Confirm(
-				fmt.Sprintf("Process %d file(s)?", len(subtitleFiles)),
+				fmt.Sprintf("Clean %s?", ui.Count(len(subtitleFiles), "subtitle")),
 				true,
 			)
 			if err != nil {
@@ -105,21 +104,12 @@ func New() *cobra.Command {
 
 // Prints given subtitles as a tree.
 func PrintSubtitles(w io.Writer, files []string) {
-	lw := cmdutil.NewListWriter()
-	filesCount := len(files)
-
-	lw.AppendItem(
-		fmt.Sprintf(
-			"%s (%d %s)",
-			config.WD,
-			filesCount,
-			lo.Ternary(filesCount <= 1, "file", "files"),
-		),
-	)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(config.WD, ui.Count(len(files), "subtitle")))
 
 	lw.Indent()
 	for _, file := range files {
-		lw.AppendItem(file)
+		lw.AppendItem(ui.SubtitleFile(file))
 	}
 
 	fmt.Fprintln(w, lw.Render())

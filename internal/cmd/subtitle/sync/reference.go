@@ -14,6 +14,7 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
@@ -26,13 +27,6 @@ const (
 	referenceKindSubtitleFile referenceKind = "file"
 	// A subtitle file that is synchronized before the ones matched against it.
 	referenceKindSynchronizedFile referenceKind = "synchronized"
-)
-
-// Icons shown in front of references. Like the symbols of cmdutil, they need a Nerd Font.
-const (
-	iconAudio        = "\uf028" // nf-fa-volume_up
-	iconSubtitle     = "\uf20a" // nf-fa-closed_captioning
-	iconSubtitleFile = "\uf15c" // nf-fa-file_text
 )
 
 // reference is something to match subtitles against.
@@ -120,12 +114,13 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 		counts[stream.CodecType]++
 
 		var kind referenceKind
-		var icon, name string
+		var icon ui.Icon
+		var name string
 		switch {
 		case stream.CodecType == "audio":
-			kind, icon, name = referenceKindAudio, iconAudio, "Audio"
+			kind, icon, name = referenceKindAudio, ui.IconAudio, "Audio"
 		case stream.CodecType == "subtitle" && slices.Contains(textSubtitleCodecs, stream.CodecName):
-			kind, icon, name = referenceKindSubtitle, iconSubtitle, "Subtitles"
+			kind, icon, name = referenceKindSubtitle, ui.IconSubtitle, "Subtitles"
 		default:
 			continue
 		}
@@ -134,11 +129,7 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 			continue
 		}
 
-		details := []string{
-			fmt.Sprintf("%s  %s #%d", icon, name, counts[stream.CodecType]),
-			displayLanguageWithFlag(lang),
-			strings.TrimSpace(stream.CodecName + " " + stream.ChannelLayout),
-		}
+		details := []string{strings.TrimSpace(stream.CodecName + " " + stream.ChannelLayout)}
 		title := streamTag(stream, "title")
 		if title != "" {
 			details = append(details, title)
@@ -157,7 +148,7 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 			kind:       kind,
 			language:   lang,
 			stream:     stream.Index,
-			label:      strings.Join(details, " - "),
+			label:      referenceLabel(icon, fmt.Sprintf("%s #%d", name, counts[stream.CodecType]), lang, details...),
 			isDefault:  stream.Disposition.Default != 0,
 			isForced:   stream.Disposition.Forced != 0 || isForcedTitle(title),
 			isOriginal: stream.Disposition.Original != 0,
@@ -222,11 +213,23 @@ func displayLanguage(language string) string {
 	if name := util.ToLanguageDisplayName(language, false); name != "" {
 		return name
 	}
-	return "Unknown language"
+	return "Unknown"
 }
 
-func displayLanguageWithFlag(language string) string {
-	return strings.TrimSpace(util.ToLanguageFlag(language) + " " + displayLanguage(language))
+// referenceLabel aligns the name, the language and the details of references.
+func referenceLabel(icon ui.Icon, name, language string, details ...string) string {
+	const (
+		// Enough for "Subtitles #99".
+		nameWidth = 13
+		// Enough for "Japanese".
+		languageWidth = 8
+	)
+	return icon.Label(fmt.Sprintf("%s  %s %s  %s",
+		ui.Pad(name, nameWidth),
+		ui.Flag(language),
+		ui.Pad(displayLanguage(language), languageWidth),
+		ui.Details(details...),
+	))
 }
 
 // normalizeLanguage returns the code used in filenames, e.g. "fre" for "fr", "fra" or "fr-CA".

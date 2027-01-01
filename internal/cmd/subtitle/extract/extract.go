@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
@@ -19,6 +18,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/str"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
@@ -72,7 +72,7 @@ func New() *cobra.Command {
 				return err
 			}
 			if len(mkvFiles) == 0 {
-				pterm.Success.Println("No MKV file to process")
+				ui.PrintSuccess("No video to extract subtitles from")
 				return nil
 			}
 
@@ -90,7 +90,7 @@ func New() *cobra.Command {
 			}
 
 			if len(entries) == 0 {
-				pterm.Success.Println("No subtitle stream to process")
+				ui.PrintSuccess("No subtitle to extract")
 				return nil
 			}
 
@@ -108,7 +108,9 @@ func New() *cobra.Command {
 
 			fmt.Fprintln(out)
 
-			shouldProcess, err := p.Confirm("Process?", true)
+			subtitlesCount := lo.SumBy(entries, func(e mkvEntry) int { return len(e.streams) })
+			shouldProcess, err := p.Confirm(fmt.Sprintf("Extract %s from %s?",
+				ui.Count(subtitlesCount, "subtitle"), ui.Count(len(entries), "video")), true)
 			if err != nil {
 				return err
 			}
@@ -135,33 +137,30 @@ func New() *cobra.Command {
 }
 
 func displayList(out io.Writer, wd string, entries []mkvEntry) {
-	lw := cmdutil.NewListWriter()
-	lw.AppendItem(wd)
-	for index, e := range entries {
-		lw.Indent()
-		lw.AppendItem(index + 1)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(entries), "video")))
 
+	lw.Indent()
+	for _, e := range entries {
+		lw.AppendItem(ui.IconVideo.Title(e.file))
+
+		outFiles := lo.Map(e.streams, func(s extractor.SubtitleStream, _ int) string {
+			return extractor.OutputFilename(e.file, s.Lang, s.Forced)
+		})
+		width := ui.MaxWidth(outFiles)
 		lw.Indent()
-		lw.AppendItem(e.file)
-		maxLen := 0
-		for _, s := range e.streams {
-			if l := len(extractor.OutputFilename(e.file, s.Lang, s.Forced)); l > maxLen {
-				maxLen = l
-			}
-		}
-		for _, s := range e.streams {
-			outFile := extractor.OutputFilename(e.file, s.Lang, s.Forced)
-			info := fmt.Sprintf("#%d: %s - %s/%s", s.SubtitleIndex, s.Lang, s.CodecName, s.Encoding)
+		for i, s := range e.streams {
+			details := []string{fmt.Sprintf("#%d", s.SubtitleIndex+1), s.CodecName, s.Encoding}
 			if s.Forced {
-				info += " - forced"
+				details = append(details, "forced")
 			}
 			if s.Title != "" {
-				info += " - " + s.Title
+				details = append(details, s.Title)
 			}
-			lw.AppendItem(fmt.Sprintf("%-*s  <-  %s", maxLen, outFile, pterm.Gray(info)))
+			lw.AppendItem(ui.IconSubtitleFile.Label(ui.Flag(s.Lang)+" "+ui.Pad(outFiles[i], width)) +
+				ui.Origin(ui.IconSubtitle.Label(ui.Details(lo.Compact(details)...))))
 		}
-
-		lw.UnIndentAll()
+		lw.UnIndent()
 	}
 	fmt.Fprintln(out, lw.Render())
 }

@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 
 	"github.com/jeremiergz/nas-cli/internal/prompt"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 const optionSkip = "None, leave as is"
@@ -60,7 +60,7 @@ func selectReferences(
 		})
 		if len(group.labels) == 0 {
 			for _, job := range group.jobs {
-				pterm.Warning.Printfln("Skipped subtitle %s because there is nothing suitable to match it against", job.subtitle)
+				ui.PrintWarning("Skipped %s: there is nothing suitable to match it against", job.subtitle)
 			}
 			continue
 		}
@@ -88,7 +88,7 @@ func selectReferences(
 		}
 		remaining = slices.DeleteFunc(remaining, func(job syncJob) bool {
 			if aligned[job.subtitle] {
-				pterm.Info.Printfln("%s is used as a reference and will be left as is", job.subtitle)
+				ui.PrintInfo("%s is used as a reference and will be left as is", job.subtitle)
 			}
 			return aligned[job.subtitle]
 		})
@@ -140,7 +140,7 @@ func fileReference(job syncJob) reference {
 		language: job.language,
 		stream:   -1,
 		file:     job.subtitle,
-		label:    fmt.Sprintf("%s  Subtitle file - %s - %s", iconSubtitleFile, displayLanguageWithFlag(job.language), name),
+		label:    referenceLabel(ui.IconSubtitleFile, "Subtitle file", job.language, name),
 	}
 }
 
@@ -149,7 +149,7 @@ func synchronizedReference(job syncJob) reference {
 	r := fileReference(job)
 	r.kind = referenceKindSynchronizedFile
 	r.file = job.outFile()
-	r.label += " - synchronized"
+	r.label += ui.Details(" · synchronized")
 	r.isOnTime = true
 	return r
 }

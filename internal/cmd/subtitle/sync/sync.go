@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
@@ -22,6 +21,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/str"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
@@ -93,7 +93,7 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 				return err
 			}
 			if len(subtitleFiles) == 0 {
-				pterm.Success.Println("No subtitle file to process")
+				ui.PrintSuccess("No subtitle to synchronize")
 				return nil
 			}
 
@@ -102,19 +102,19 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 				return err
 			}
 			if len(videoFiles) == 0 {
-				pterm.Success.Println("No video file to process")
+				ui.PrintSuccess("No video to synchronize subtitles with")
 				return nil
 			}
 
 			matched, unpaired := matchingSubtitles(videoFiles, subtitleFiles, util.AcceptedSubtitleExtension)
 			for _, u := range unpaired {
-				pterm.Warning.Printfln("Skipped %d %s subtitle(s) that cannot be paired in order with the %d video(s) left without one",
-					u.subtitles, u.kind, u.videos)
+				ui.PrintWarning("Skipped %s that cannot be paired in order with the %s left without one",
+					ui.Count(u.subtitles, u.kind.String()+" subtitle"), ui.Count(u.videos, "video"))
 			}
 
 			jobs := supportedJobs(matched, subtitleLang)
 			if len(jobs) == 0 {
-				pterm.Success.Println("No matching subtitle file to process")
+				ui.PrintSuccess("No subtitle to synchronize")
 				return nil
 			}
 
@@ -146,7 +146,7 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 			}
 			jobs = withSynchronizedReferences(withoutReplacements(jobs, subtitleFiles))
 			if len(jobs) == 0 {
-				pterm.Success.Println("No subtitle file to process")
+				ui.PrintSuccess("No subtitle to synchronize")
 				return nil
 			}
 			if err := checkOutputs(jobs); err != nil {
@@ -162,7 +162,7 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 				// Separates the question from the previous answers.
 				fmt.Fprintln(out)
 			}
-			shouldProcess, err := p.Confirm(fmt.Sprintf("Process %d file(s)?", len(jobs)), true)
+			shouldProcess, err := p.Confirm(fmt.Sprintf("Synchronize %s?", ui.Count(len(jobs), "subtitle")), true)
 			if err != nil {
 				return err
 			}
@@ -189,21 +189,21 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 }
 
 func displayList(out io.Writer, wd string, jobs []syncJob, videos map[string]videoInfo) {
-	lw := cmdutil.NewListWriter()
-	lw.AppendItem(wd)
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(videos), "video")))
 	lw.Indent()
 	for i, job := range jobs {
 		if i == 0 || jobs[i-1].video != job.video {
 			if i > 0 {
 				lw.UnIndent()
 			}
-			lw.AppendItem(job.video)
+			lw.AppendItem(ui.IconVideo.Title(job.video))
 			lw.Indent()
 			for _, r := range videos[job.video].references {
-				lw.AppendItem(pterm.Gray(r.label))
+				lw.AppendItem(r.label)
 			}
 		}
-		lw.AppendItem(job.subtitle)
+		lw.AppendItem(ui.SubtitleFile(job.subtitle))
 	}
 	fmt.Fprintln(out, lw.Render())
 }
@@ -230,7 +230,7 @@ func supportedJobs(jobs []syncJob, languageOverride string) []syncJob {
 			job.language = normalizeLanguage(languageOverride)
 		}
 		if !isSupportedLanguage(job.language) {
-			pterm.Warning.Printfln("Skipped subtitle %s because only English and French are supported", job.subtitle)
+			ui.PrintWarning("Skipped %s: only English and French are supported", job.subtitle)
 			continue
 		}
 		supported = append(supported, job)
@@ -250,7 +250,7 @@ func probeVideos(ctx context.Context, jobs []syncJob) ([]syncJob, map[string]vid
 				return nil, nil
 			}
 			if err != nil {
-				pterm.Warning.Printfln("Skipped video %s: %v", job.video, err)
+				ui.PrintWarning("Skipped %s: %v", job.video, err)
 				unreadable[job.video] = true
 			} else {
 				videos[job.video] = info
@@ -271,7 +271,7 @@ func withoutReplacements(jobs []syncJob, subtitleFiles []string) []syncJob {
 			return file != job.subtitle && strings.EqualFold(file, job.outFile())
 		})
 		if index >= 0 {
-			pterm.Warning.Printfln("Skipped subtitle %s because it would replace %s", job.subtitle, subtitleFiles[index])
+			ui.PrintWarning("Skipped %s: it would replace %s", job.subtitle, subtitleFiles[index])
 		}
 		return index >= 0
 	})
@@ -284,7 +284,7 @@ func withSynchronizedReferences(jobs []syncJob) []syncJob {
 			slices.ContainsFunc(jobs, func(other syncJob) bool { return other.outFile() == job.reference.file }) {
 			return false
 		}
-		pterm.Warning.Printfln("Skipped subtitle %s because %s will not be synchronized", job.subtitle, job.reference.file)
+		ui.PrintWarning("Skipped %s: %s will not be synchronized", job.subtitle, job.reference.file)
 		return true
 	})
 }
