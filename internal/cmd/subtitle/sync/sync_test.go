@@ -1,13 +1,18 @@
 package sync
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
@@ -174,6 +179,90 @@ func TestWithoutReplacements(t *testing.T) {
 
 	if got := withoutReplacements(jobs, files); !slices.Equal(got, jobs[1:]) {
 		t.Errorf("withoutReplacements() = %+v, want %+v", got, jobs[1:])
+	}
+}
+
+func TestWithSynchronizedReferences(t *testing.T) {
+	full := syncJob{video: "Movie.mkv", subtitle: "Movie.fra.srt", language: "fre"}
+	forced := syncJob{video: "Movie.mkv", subtitle: "Movie.fre.forced.srt", language: "fre", forced: true}
+	forced.reference = synchronizedReference(full)
+
+	if got, want := withSynchronizedReferences([]syncJob{full, forced}), []syncJob{full, forced}; !slices.Equal(got, want) {
+		t.Errorf("withSynchronizedReferences() = %+v, want %+v", got, want)
+	}
+	if got := withSynchronizedReferences([]syncJob{forced}); len(got) != 0 {
+		t.Errorf("withSynchronizedReferences() = %+v, want none as Movie.fre.srt will not be synchronized", got)
+	}
+}
+
+// testSubtitles returns numbered subtitles, only keeping some of them.
+func testSubtitles(offset time.Duration, isKept func(i int) bool) []byte {
+	var cues []srt.Cue
+	at := offset
+	for i := range 200 {
+		at += time.Duration(4+i*i%7) * time.Second
+		if isKept(i) {
+			cues = append(cues, srt.Cue{Start: at, End: at + 2*time.Second, Text: strconv.Itoa(1000 + i)})
+		}
+	}
+	return srt.Format(cues)
+}
+
+func TestProcessMatchesForcedSubtitlesAgainstSynchronizedOnes(t *testing.T) {
+	isAny := func(int) bool { return true }
+	isForced := func(i int) bool { return i%20 == 3 }
+
+	previousWD, previousUID, previousGID := config.WD, config.UID, config.GID
+	previousMaxParallel := maxParallel
+	t.Cleanup(func() {
+		config.WD, config.UID, config.GID = previousWD, previousUID, previousGID
+		maxParallel = previousMaxParallel
+	})
+	config.UID, config.GID = os.Getuid(), os.Getgid()
+
+	full := syncJob{video: "Movie.mkv", subtitle: "Movie.fra.srt", language: "fre"}
+	full.reference = fileReference(syncJob{subtitle: "Movie.eng.srt", language: "eng"})
+	forced := syncJob{video: "Movie.mkv", subtitle: "Movie.fre.forced.srt", language: "fre", forced: true}
+	forced.reference = synchronizedReference(full)
+
+	for _, parallel := range []int{1, 2} {
+		for _, isReferenceValid := range []bool{true, false} {
+			t.Run(fmt.Sprintf("parallel=%d,valid=%t", parallel, isReferenceValid), func(t *testing.T) {
+				maxParallel = parallel
+				config.WD = t.TempDir()
+				files := map[string][]byte{
+					"Movie.fra.srt":        testSubtitles(time.Minute, isAny),
+					"Movie.fre.forced.srt": testSubtitles(30*time.Second, isForced),
+				}
+				if isReferenceValid {
+					files["Movie.eng.srt"] = testSubtitles(0, isAny)
+				}
+				for name, content := range files {
+					if err := os.WriteFile(filepath.Join(config.WD, name), content, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+
+				err := process(t.Context(), io.Discard, []syncJob{full, forced}, map[string]videoInfo{}, "")
+
+				want := testSubtitles(0, isForced)
+				if !isReferenceValid {
+					want = files["Movie.fre.forced.srt"]
+					if err == nil || !strings.Contains(err.Error(), "Movie.fre.srt was not synchronized") {
+						t.Errorf("process() = %v, want an error about Movie.fre.srt", err)
+					}
+				} else if err != nil {
+					t.Fatalf("process() = %v, want no error", err)
+				}
+				got, err := os.ReadFile(filepath.Join(config.WD, "Movie.fre.forced.srt"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if string(got) != string(want) {
+					t.Errorf("forced subtitles = %s, want %s", got, want)
+				}
+			})
+		}
 	}
 }
 

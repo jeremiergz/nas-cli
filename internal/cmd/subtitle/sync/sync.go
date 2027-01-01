@@ -53,6 +53,9 @@ Subtitles are the <name>.<language>.srt files of the directory, where the langua
 Those that are not named after a video are paired with the remaining ones in alphabetical order, for each language.
 Both the subtitles and what they are matched against must be in English or French, but not necessarily the same.
 
+By default, they are matched against the English audio, or else the French one. Forced subtitles are rather matched against
+full ones in the same language: those synchronized at the same time, or else those of the video.
+
 The same offset and speed apply to a whole file. If scenes were added or removed, a warning tells where the timing changes.`,
 		Args: cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
@@ -141,7 +144,7 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 			if err != nil {
 				return err
 			}
-			jobs = withoutReplacements(jobs, subtitleFiles)
+			jobs = withSynchronizedReferences(withoutReplacements(jobs, subtitleFiles))
 			if len(jobs) == 0 {
 				pterm.Success.Println("No subtitle file to process")
 				return nil
@@ -180,7 +183,7 @@ The same offset and speed apply to a whole file. If scenes were added or removed
 	cmd.Flags().StringVar(&subtitleLang, "sub-lang", "", "subtitle ISO 639-3 language code (defaults to the subtitle filename)")
 	cmd.Flags().StringArrayVarP(&videoExtensions, "video-ext", "e", util.AcceptedVideoExtensions, "filter video files by extension")
 	cmd.Flags().StringVar(&videoLang, "video-lang", "", "ISO 639-3 language code of what is matched against (defaults to stream metadata)")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts, matching against the original or default audio")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts, matching against the default choices")
 
 	return cmd
 }
@@ -271,6 +274,18 @@ func withoutReplacements(jobs []syncJob, subtitleFiles []string) []syncJob {
 			pterm.Warning.Printfln("Skipped subtitle %s because it would replace %s", job.subtitle, subtitleFiles[index])
 		}
 		return index >= 0
+	})
+}
+
+// withSynchronizedReferences leaves out subtitles matched against ones that will not be synchronized after all.
+func withSynchronizedReferences(jobs []syncJob) []syncJob {
+	return slices.DeleteFunc(slices.Clone(jobs), func(job syncJob) bool {
+		if job.reference.kind != referenceKindSynchronizedFile ||
+			slices.ContainsFunc(jobs, func(other syncJob) bool { return other.outFile() == job.reference.file }) {
+			return false
+		}
+		pterm.Warning.Printfln("Skipped subtitle %s because %s will not be synchronized", job.subtitle, job.reference.file)
+		return true
 	})
 }
 
@@ -459,13 +474,27 @@ func (j syncJob) sourceKey() sourceKey {
 	return sourceKey{video: j.video, stream: j.reference.stream, file: j.reference.file}
 }
 
-func newSource(ctx context.Context, job syncJob, info videoInfo, modelPath string) *source {
+// output is a file being synchronized, which others may be matched against.
+type output struct {
+	done chan struct{}
+	// Only set once done.
+	err error
+}
+
+func (o *output) wait(ctx context.Context) error {
+	select {
+	case <-o.done:
+		return o.err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// newSource takes the outputs by filename.
+func newSource(ctx context.Context, job syncJob, info videoInfo, modelPath string, outputs map[string]*output) *source {
 	s := &source{}
 	r := job.reference
 	videoPath := filepath.Join(config.WD, job.video)
-	if videoLang != "" {
-		r.language = normalizeLanguage(videoLang)
-	}
 
 	switch r.kind {
 	case referenceKindAudio:
@@ -489,6 +518,17 @@ func newSource(ctx context.Context, job syncJob, info videoInfo, modelPath strin
 		s.Reference = syncer.NewSubtitleReference(func() (aligner.Track, error) {
 			return syncer.ReadSubtitleStream(ctx, videoPath, r.stream, r.language)
 		})
+	case referenceKindSynchronizedFile:
+		s.Reference = syncer.NewSubtitleReference(func() (aligner.Track, error) {
+			if err := outputs[r.file].wait(ctx); err != nil {
+				if ctx.Err() != nil {
+					return aligner.Track{}, err
+				}
+				// The cause is already reported for that file.
+				return aligner.Track{}, fmt.Errorf("%s was not synchronized", r.file)
+			}
+			return syncer.ReadSubtitleFile(filepath.Join(config.WD, r.file), r.language)
+		})
 	default:
 		s.Reference = syncer.NewSubtitleReference(func() (aligner.Track, error) {
 			return syncer.ReadSubtitleFile(filepath.Join(config.WD, r.file), r.language)
@@ -497,17 +537,21 @@ func newSource(ctx context.Context, job syncJob, info videoInfo, modelPath strin
 	return s
 }
 
+// process requires subtitles to come after the ones they are matched against. As tasks start in order,
+// waiting for these cannot block all of them.
 func process(ctx context.Context, out io.Writer, jobs []syncJob, videos map[string]videoInfo, modelPath string) error {
 	names := make([]string, len(jobs))
 	trackers := make([]*progress.Tracker, len(jobs))
 	sources := map[sourceKey]*source{}
+	outputs := make(map[string]*output, len(jobs))
 	for i, job := range jobs {
 		names[i] = job.outFile()
+		outputs[names[i]] = &output{done: make(chan struct{})}
 		trackers[i] = &progress.Tracker{DeferStart: true, Total: 100}
 
 		key := job.sourceKey()
 		if sources[key] == nil {
-			sources[key] = newSource(ctx, job, videos[job.video], modelPath)
+			sources[key] = newSource(ctx, job, videos[job.video], modelPath, outputs)
 		}
 		sources[key].trackers = append(sources[key].trackers, trackers[i])
 	}
@@ -525,6 +569,8 @@ func process(ctx context.Context, out io.Writer, jobs []syncJob, videos map[stri
 					SetOutput(out).
 					SetTracker(trackers[i]).
 					Run(ctx)
+				outputs[names[i]].err = errs[i]
+				close(outputs[names[i]].done)
 				// Reported at the end, to not only show the first failure.
 				return nil
 			})

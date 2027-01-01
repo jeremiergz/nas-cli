@@ -48,6 +48,7 @@ func Test_StreamReferences_Lists_Usable_Streams(t *testing.T) {
 		language: "fre",
 		stream:   6,
 		label:    "Subtitles #2 - French - subrip - forced",
+		isForced: true,
 	}, references[3])
 }
 
@@ -69,18 +70,62 @@ func Test_FilterReferences(t *testing.T) {
 	assert.Len(t, references, 4, "the original list must not change")
 }
 
-func Test_DefaultReference_Prefers_Original_Audio(t *testing.T) {
-	references := testReferences(t)
+func Test_IsForcedTitle(t *testing.T) {
+	for _, title := range []string{"Forced", "FR Forced", "Français (forcés)", "FORCÉ"} {
+		assert.True(t, isForcedTitle(title), title)
+	}
+	for _, title := range []string{"", "Full", "SDH", "Français complets"} {
+		assert.False(t, isForcedTitle(title), title)
+	}
+}
 
-	assert.Equal(t, 2, defaultReference(references).stream)
+func Test_DefaultReference(t *testing.T) {
+	const eng, fre = "eng", "fre"
+	audio := func(language string) reference { return reference{kind: referenceKindAudio, language: language} }
+	embedded := func(language string) reference {
+		return reference{kind: referenceKindSubtitle, language: language}
+	}
+	synchronized := func(language string) reference {
+		return reference{kind: referenceKindSynchronizedFile, language: language, isOnTime: true}
+	}
+	original, byDefault, forced := audio(eng), audio(eng), embedded(fre)
+	original.isOriginal, byDefault.isDefault, forced.isForced = true, true, true
+	originalFrench := audio(fre)
+	originalFrench.isOriginal, originalFrench.isDefault = true, true
+	file := reference{kind: referenceKindSubtitleFile, language: fre}
+	fileOnTime := file
+	fileOnTime.isOnTime = true
 
-	references[1].isOriginal = false
-	assert.Equal(t, 1, defaultReference(references).stream, "or else the default audio")
+	full, forcedJob := syncJob{language: fre}, syncJob{language: fre, forced: true}
+	tests := map[string]struct {
+		job        syncJob
+		references []reference
+		// Index of the reference, or -1.
+		want int
+	}{
+		"English audio":                   {full, []reference{originalFrench, embedded(fre), audio(eng)}, 2},
+		"original English audio":          {full, []reference{audio(eng), byDefault, original}, 2},
+		"default English audio":           {full, []reference{audio(eng), byDefault}, 1},
+		"French audio":                    {full, []reference{embedded(eng), audio(""), audio(fre)}, 2},
+		"any audio":                       {full, []reference{embedded(eng), audio("")}, 1},
+		"embedded subtitles":              {full, []reference{file, embedded(eng)}, 1},
+		"files that may not be on time":   {full, []reference{file}, -1},
+		"nothing":                         {full, nil, -1},
+		"forced, synchronized":            {forcedJob, []reference{audio(eng), embedded(fre), synchronized(eng), synchronized(fre)}, 3},
+		"forced, file on time":            {forcedJob, []reference{audio(eng), embedded(fre), fileOnTime}, 2},
+		"forced, embedded":                {forcedJob, []reference{audio(eng), embedded(eng), forced, embedded(fre), file}, 3},
+		"forced, nothing in its language": {forcedJob, []reference{audio(fre), audio(eng), embedded(eng), forced, synchronized(eng)}, 1},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, ok := defaultReference(tt.job, tt.references)
 
-	references[0].isDefault = false
-	assert.Equal(t, 1, defaultReference(references).stream, "or else any audio")
-
-	assert.Equal(t, 6, defaultReference(references[3:]).stream, "or else subtitles")
+			require.Equal(t, tt.want >= 0, ok)
+			if ok {
+				assert.Equal(t, tt.references[tt.want], got)
+			}
+		})
+	}
 }
 
 func Test_NormalizeLanguage(t *testing.T) {

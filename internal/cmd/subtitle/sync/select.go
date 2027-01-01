@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/pterm/pterm"
+	"github.com/samber/lo"
 
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 )
@@ -23,6 +24,8 @@ type jobGroup struct {
 
 // selectReferences asks what to match subtitles against, once per group. Skipped subtitles are left out,
 // as well as those with nothing to match, and those used as a reference: they are already on time.
+//
+// Forced subtitles come last, to be matched against full ones once these are synchronized.
 func selectReferences(
 	p prompt.Prompter,
 	jobs []syncJob,
@@ -33,16 +36,24 @@ func selectReferences(
 	var selected []syncJob
 	aligned, unaligned := map[string]bool{}, map[string]bool{}
 
-	remaining := jobs
+	forced, full := lo.FilterReject(jobs, func(job syncJob, _ int) bool { return job.forced })
+	remaining := slices.Concat(full, forced)
 	for len(remaining) > 0 {
 		group := nextGroup(remaining, func(job syncJob) []reference {
 			references := slices.Clone(videos[job.video].references)
 			for _, other := range jobs {
-				if other.video == job.video && other.subtitle != job.subtitle && !other.forced && !unaligned[other.subtitle] {
-					references = append(references, fileReference(other))
+				if other.video != job.video || other.subtitle == job.subtitle || other.forced {
+					continue
+				}
+				if !unaligned[other.subtitle] {
+					r := fileReference(other)
+					r.isOnTime = aligned[other.subtitle]
+					references = append(references, r)
+				} else if job.forced {
+					references = append(references, synchronizedReference(other))
 				}
 			}
-			return filterReferences(references, kind, language)
+			return withVideoLanguage(filterReferences(references, kind, language))
 		})
 		remaining = slices.DeleteFunc(slices.Clone(remaining), func(job syncJob) bool {
 			return slices.Contains(group.jobs, job)
@@ -54,9 +65,8 @@ func selectReferences(
 			continue
 		}
 
-		// Only the user knows whether another subtitle file is on time.
 		defaultOption := optionSkip
-		if r := defaultReference(group.references[0]); r.kind != referenceKindSubtitleFile {
+		if r, ok := defaultReference(group.jobs[0], group.references[0]); ok {
 			defaultOption = r.label
 		}
 		answer, err := p.Select(group.question(), append(slices.Clone(group.labels), optionSkip), defaultOption)
@@ -70,8 +80,8 @@ func selectReferences(
 		index := slices.Index(group.labels, answer)
 		for i, job := range group.jobs {
 			job.reference = group.references[i][index]
-			if file := job.reference.file; file != "" {
-				aligned[file] = true
+			if job.reference.kind == referenceKindSubtitleFile {
+				aligned[job.reference.file] = true
 			}
 			unaligned[job.subtitle] = true
 			selected = append(selected, job)
@@ -132,4 +142,27 @@ func fileReference(job syncJob) reference {
 		file:     job.subtitle,
 		label:    fmt.Sprintf("Subtitle file - %s - %s", displayLanguage(job.language), name),
 	}
+}
+
+// synchronizedReference is the file that a job saves.
+func synchronizedReference(job syncJob) reference {
+	r := fileReference(job)
+	r.kind = referenceKindSynchronizedFile
+	r.file = job.outFile()
+	r.label += " - synchronized"
+	r.isOnTime = true
+	return r
+}
+
+// withVideoLanguage applies --video-lang, except to subtitles being synchronized as their own language is known.
+func withVideoLanguage(references []reference) []reference {
+	if videoLang == "" {
+		return references
+	}
+	return lo.Map(references, func(r reference, _ int) reference {
+		if r.kind != referenceKindSynchronizedFile {
+			r.language = normalizeLanguage(videoLang)
+		}
+		return r
+	})
 }

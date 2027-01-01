@@ -24,6 +24,8 @@ const (
 	referenceKindAudio        referenceKind = "audio"
 	referenceKindSubtitle     referenceKind = "sub"
 	referenceKindSubtitleFile referenceKind = "file"
+	// A subtitle file that is synchronized before the ones matched against it.
+	referenceKindSynchronizedFile referenceKind = "synchronized"
 )
 
 // reference is something to match subtitles against.
@@ -37,7 +39,10 @@ type reference struct {
 	label string
 
 	isDefault  bool
+	isForced   bool
 	isOriginal bool
+	// Whether a subtitle file is known to be on time, or will be once synchronized.
+	isOnTime bool
 }
 
 type videoInfo struct {
@@ -127,7 +132,8 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 			displayLanguage(lang),
 			strings.TrimSpace(stream.CodecName + " " + stream.ChannelLayout),
 		}
-		if title := streamTag(stream, "title"); title != "" {
+		title := streamTag(stream, "title")
+		if title != "" {
 			details = append(details, title)
 		}
 		if stream.Disposition.Original != 0 {
@@ -146,32 +152,59 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 			stream:     stream.Index,
 			label:      strings.Join(details, " - "),
 			isDefault:  stream.Disposition.Default != 0,
+			isForced:   stream.Disposition.Forced != 0 || isForcedTitle(title),
 			isOriginal: stream.Disposition.Original != 0,
 		})
 	}
 	return references
 }
 
+// isForcedTitle recognizes titles such as "Forced" and "Français (forcés)", as many videos have no other indication.
+func isForcedTitle(title string) bool {
+	return strings.Contains(util.RemoveDiacritics(strings.ToLower(title)), "force")
+}
+
 // filterReferences ignores empty criteria.
 func filterReferences(references []reference, kind referenceKind, language string) []reference {
 	return slices.DeleteFunc(slices.Clone(references), func(r reference) bool {
-		isKind := kind == "" || r.kind == kind || (kind == referenceKindSubtitle && r.kind == referenceKindSubtitleFile)
+		isKind := kind == "" || r.kind == kind || (kind == referenceKindSubtitle && r.kind != referenceKindAudio)
 		return !isKind || (language != "" && r.language != language)
 	})
 }
 
-// defaultReference prefers audio in the original language, then the audio played by default.
-func defaultReference(references []reference) reference {
-	for _, isPreferred := range []func(r reference) bool{
-		func(r reference) bool { return r.kind == referenceKindAudio && r.isOriginal },
-		func(r reference) bool { return r.kind == referenceKindAudio && r.isDefault },
-		func(r reference) bool { return r.kind == referenceKindAudio },
+// defaultReference prefers full subtitles in the same language for forced ones, as these have too few words to be matched
+// reliably against speech. Otherwise, it prefers English audio, then French audio. If nothing is suitable, ok is false.
+func defaultReference(job syncJob, references []reference) (r reference, ok bool) {
+	var preferences []func(r reference) bool
+	if job.forced {
+		preferences = append(preferences,
+			func(r reference) bool { return r.isOnTime && r.language == job.language },
+			func(r reference) bool {
+				return r.kind == referenceKindSubtitle && !r.isForced && r.language == job.language
+			},
+		)
+	}
+	for _, isLanguage := range []func(r reference) bool{
+		func(r reference) bool { return r.language == aligner.English },
+		func(r reference) bool { return r.language == aligner.French },
+		func(reference) bool { return true },
 	} {
+		isAudio := func(r reference) bool { return r.kind == referenceKindAudio && isLanguage(r) }
+		preferences = append(preferences,
+			func(r reference) bool { return isAudio(r) && r.isOriginal },
+			func(r reference) bool { return isAudio(r) && r.isDefault },
+			isAudio,
+		)
+	}
+	// Only the user knows whether other subtitle files are on time.
+	preferences = append(preferences, func(r reference) bool { return r.kind == referenceKindSubtitle })
+
+	for _, isPreferred := range preferences {
 		if i := slices.IndexFunc(references, isPreferred); i >= 0 {
-			return references[i]
+			return references[i], true
 		}
 	}
-	return references[0]
+	return reference{}, false
 }
 
 func isSupportedLanguage(language string) bool {
