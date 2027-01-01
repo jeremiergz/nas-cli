@@ -60,8 +60,13 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.Start()
 
-	videoFileBackupPath := fsutil.BackupPath(p.file.FilePath())
+	outputFilePath := OutputPath(p.file.FilePath())
+	if outputFilePath != p.file.FilePath() && fsutil.Exists(outputFilePath) {
+		p.tracker.MarkAsErrored()
+		return fmt.Errorf("%s already exists", outputFilePath)
+	}
 
+	videoFileBackupPath := fsutil.BackupPath(p.file.FilePath())
 	err := os.Rename(p.file.FilePath(), videoFileBackupPath)
 	if err != nil {
 		p.tracker.MarkAsErrored()
@@ -71,7 +76,7 @@ func (p *process) Run(ctx context.Context) error {
 		{currentPath: videoFileBackupPath, originalPath: p.file.FilePath()},
 	}
 
-	options, backups, removedPGS, err := computeMergeOptions(ctx, p.file.FilePath(), videoFileBackupPath, backups, p.subtitles)
+	options, backups, removedPGS, err := computeMergeOptions(ctx, outputFilePath, videoFileBackupPath, backups, p.subtitles)
 	if err != nil {
 		p.tracker.MarkAsErrored()
 		return errors.Join(err, restoreBackups(backups))
@@ -103,13 +108,13 @@ func (p *process) Run(ctx context.Context) error {
 				bufOut.Messages(),
 				bufErr.String(),
 			),
-			restoreBackups(backups),
+			undoMerge(outputFilePath, backups),
 		)
 	}
 
-	if err := fsutil.SetOwnerAndMode(p.file.FilePath(), config.UID, config.GID, config.FileMode); err != nil {
+	if err := fsutil.SetOwnerAndMode(outputFilePath, config.UID, config.GID, config.FileMode); err != nil {
 		p.tracker.MarkAsErrored()
-		return errors.Join(err, restoreBackups(backups))
+		return errors.Join(err, undoMerge(outputFilePath, backups))
 	}
 
 	// The merged file may be flawed when there are warnings, so the originals are kept.
@@ -134,11 +139,26 @@ func (p *process) Run(ctx context.Context) error {
 	return nil
 }
 
+// OutputPath returns the path of the merged file. It is always an MKV file, as this is all that MKVMerge writes.
+func OutputPath(videoFilePath string) string {
+	extension := filepath.Ext(videoFilePath)
+	if strings.EqualFold(extension, "."+util.ExtensionMKV) {
+		return videoFilePath
+	}
+	return strings.TrimSuffix(videoFilePath, extension) + "." + util.ExtensionMKV
+}
+
 // Holds forced and full subtitle track entries for a single language.
 type subtitleGroup struct {
 	lang   string
 	forced []string
 	full   []string
+}
+
+// undoMerge removes the incomplete output file, then restores the original files.
+func undoMerge(outputFilePath string, backups []backup) error {
+	_ = os.Remove(outputFilePath)
+	return restoreBackups(backups)
 }
 
 // restoreBackups moves every backed-up file back to its original path.
@@ -164,21 +184,21 @@ func removeBackups(backups []backup) error {
 // Builds mkvmerge options and identifies tracks to compute --track-order.
 func computeMergeOptions(
 	ctx context.Context,
-	videoFilePath string,
+	outputFilePath string,
 	videoFileBackupPath string,
 	backups []backup,
 	subtitles map[string][]media.Subtitle,
 ) ([]string, []backup, int, error) {
 	// We'll assemble input-specific args separately so we can place global flags
 	// like --track-order and --tracks before the input files.
-	options := []string{"--gui-mode", "--output", videoFilePath}
+	options := []string{"--gui-mode", "--output", outputFilePath}
 	inputFiles := []string{}
 	langByFile := map[string]string{}
 	forcedFiles := map[string]bool{}
 	inputArgs := []string{}
 
 	// Subtitles and backups live next to the video file, so they stay on the same directory.
-	videoDir := filepath.Dir(videoFilePath)
+	videoDir := filepath.Dir(outputFilePath)
 	var renameErr error
 
 	addInput := func(lang, filename string, forced bool) {

@@ -5,9 +5,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/samber/lo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -93,6 +95,57 @@ exit 2
 	assert.FileExists(t, subtitlePath)
 	assert.NoFileExists(t, filepath.Join(dir, "_Movie (2001).mkv.bak"))
 	assert.NoFileExists(t, filepath.Join(dir, "_Movie (2001).eng.srt.bak"))
+}
+
+func Test_Run_Saves_Other_Formats_As_MKV(t *testing.T) {
+	tests := map[string]struct {
+		script    string
+		existing  string
+		wantErr   string
+		wantFiles []string
+	}{
+		"merged": {
+			script:    fakeMKVMerge,
+			wantFiles: []string{"Movie.mkv", "_Movie.eng.srt.bak", "_Movie.mp4.bak"},
+		},
+		"failed": {
+			script:    strings.TrimSuffix(fakeMKVMerge, "exit 0\n") + "exit 2\n",
+			wantErr:   "failed to run MKVMerge",
+			wantFiles: []string{"Movie.eng.srt", "Movie.mp4"},
+		},
+		"existing file": {
+			script:    fakeMKVMerge,
+			existing:  "Movie.mkv",
+			wantErr:   "already exists",
+			wantFiles: []string{"Movie.eng.srt", "Movie.mkv", "Movie.mp4"},
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			installFakeMKVMerge(t, tt.script)
+			dir := t.TempDir()
+			for _, name := range []string{"Movie.mp4", "Movie.eng.srt", tt.existing} {
+				if name != "" {
+					require.NoError(t, os.WriteFile(filepath.Join(dir, name), nil, 0o600))
+				}
+			}
+			files, err := media.Files(dir, []string{"mp4"}, false)
+			require.NoError(t, err)
+
+			err = New(files[0], files[0].Subtitles(), true).
+				SetTracker(&progress.Tracker{Message: "test", Total: 100}).
+				Run(t.Context())
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+
+			entries, err := os.ReadDir(dir)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantFiles, lo.Map(entries, func(e os.DirEntry, _ int) string { return e.Name() }))
+		})
+	}
 }
 
 func Test_ComputeMergeOptions_Orders_Subtitles_By_Language(t *testing.T) {

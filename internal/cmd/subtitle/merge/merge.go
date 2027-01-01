@@ -83,6 +83,9 @@ func New() *cobra.Command {
 			}
 
 			print(out, files)
+			if err := checkOutputs(files); err != nil {
+				return err
+			}
 			if dryRun {
 				return nil
 			}
@@ -132,6 +135,21 @@ func New() *cobra.Command {
 	return cmd
 }
 
+// checkOutputs returns an error if videos that only differ by their extension would be saved as the same file.
+func checkOutputs(files []*media.File) error {
+	sources := map[string]string{}
+	for _, file := range files {
+		outputName := filepath.Base(merger.OutputPath(file.FilePath()))
+		// Names that only differ by their case are the same file on some systems.
+		key := strings.ToLower(outputName)
+		if other, ok := sources[key]; ok {
+			return fmt.Errorf("%s and %s would both be saved as %s", other, file.Basename(), outputName)
+		}
+		sources[key] = file.Basename()
+	}
+	return nil
+}
+
 // Prints given files and their subtitles as a tree.
 func print(w io.Writer, files []*media.File) {
 	lw := ui.NewTree()
@@ -139,7 +157,11 @@ func print(w io.Writer, files []*media.File) {
 
 	lw.Indent()
 	for _, file := range files {
-		lw.AppendItem(ui.IconVideo.Title(file.Basename()))
+		title := ui.IconVideo.Title(file.Basename())
+		if outputName := filepath.Base(merger.OutputPath(file.FilePath())); outputName != file.Basename() {
+			title += ui.Destination(outputName)
+		}
+		lw.AppendItem(title)
 
 		lw.Indent()
 		for _, name := range subtitleFileNames(selectedSubtitles(file)) {
