@@ -2,6 +2,7 @@
 package srt
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"regexp"
@@ -12,7 +13,6 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/transform"
 )
 
 // ErrNoCue is returned for files without subtitles.
@@ -33,9 +33,9 @@ func (c Cue) PlainText() string {
 }
 
 var (
-	// Milliseconds may be missing, or preceded by a space.
+	// Milliseconds may be missing, preceded by a space, or rounded up to 1000.
 	timesRegexp = regexp.MustCompile(
-		`^\s*(\d+):(\d+):(\d+)(?:[,.]\s*(\d{1,3}))?\s*-->\s*(\d+):(\d+):(\d+)(?:[,.]\s*(\d{1,3}))?(.*)$`)
+		`^\s*(\d+):(\d+):(\d+)(?:[,.]\s*(\d{1,4}))?\s*-->\s*(\d+):(\d+):(\d+)(?:[,.]\s*(\d{1,4}))?(.*)$`)
 	// Lines that look like times, unlike texts with an arrow.
 	invalidTimesRegexp = regexp.MustCompile(`\d:\d.*-->|-->.*\d:\d`)
 
@@ -44,12 +44,9 @@ var (
 )
 
 // Parse reads UTF-8 and UTF-16 files, and falls back to Windows-1252 as many older subtitles use it.
+// It returns an error for other encodings that can be told apart, as text would be unreadable.
 func Parse(data []byte) ([]Cue, error) {
-	fallback := unicode.UTF8.NewDecoder()
-	if !utf8.Valid(data) {
-		fallback = charmap.Windows1252.NewDecoder()
-	}
-	decoded, _, err := transform.Bytes(unicode.BOMOverride(fallback), data)
+	decoded, err := decode(data)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode subtitles: %w", err)
 	}
@@ -64,7 +61,7 @@ func Parse(data []byte) ([]Cue, error) {
 		text = nil
 	}
 
-	content := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(string(decoded))
+	content := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(decoded)
 	for line := range strings.SplitSeq(content, "\n") {
 		matches := timesRegexp.FindStringSubmatch(line)
 		if matches == nil {
@@ -92,6 +89,45 @@ func Parse(data []byte) ([]Cue, error) {
 		return nil, ErrNoCue
 	}
 	return cues, nil
+}
+
+func decode(data []byte) (string, error) {
+	if bytes.HasPrefix(data, []byte("\xff\xfe")) || bytes.HasPrefix(data, []byte("\xfe\xff")) {
+		decoded, err := unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM).NewDecoder().Bytes(data)
+		return string(decoded), err
+	}
+
+	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
+	if utf8.Valid(data) {
+		return string(data), nil
+	}
+
+	// Text with accents is hardly ever valid UTF-8 by chance, so this is a UTF-8 file of which some characters are
+	// damaged, unless most of them are invalid.
+	var decoded strings.Builder
+	valid, invalid, undefined := 0, 0, 0
+	for rest := data; len(rest) > 0; {
+		r, size := utf8.DecodeRune(rest)
+		if r == utf8.RuneError && size == 1 {
+			r = charmap.Windows1252.DecodeByte(rest[0])
+			invalid++
+			if r == utf8.RuneError {
+				undefined++
+			}
+		} else if size > 1 {
+			valid++
+		}
+		decoded.WriteRune(r)
+		rest = rest[size:]
+	}
+	if valid > invalid {
+		return decoded.String(), nil
+	}
+	if undefined > 0 {
+		return "", errors.New("unknown text encoding")
+	}
+	text, err := charmap.Windows1252.NewDecoder().Bytes(data)
+	return string(text), err
 }
 
 // parseTime takes hours, minutes, seconds and milliseconds, which may be empty.

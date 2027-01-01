@@ -1,8 +1,10 @@
 package srt
 
 import (
+	"encoding/binary"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,8 +27,11 @@ func Test_Parse_Reads_Cues(t *testing.T) {
 
 func Test_Parse_Decodes_Text(t *testing.T) {
 	tests := map[string]string{
-		"UTF-8":        "1\n00:00:01,000 --> 00:00:02,000\nDéjà",
-		"Windows-1252": "1\n00:00:01,000 --> 00:00:02,000\nD\xe9j\xe0",
+		"UTF-8":                        "1\n00:00:01,000 --> 00:00:02,000\nDéjà",
+		"Windows-1252":                 "1\n00:00:01,000 --> 00:00:02,000\nD\xe9j\xe0",
+		"UTF-8 with a byte order mark": "\ufeff1\n00:00:01,000 --> 00:00:02,000\nDéjà",
+		"UTF-16 little-endian":         "\xff\xfe" + utf16Text("1\n00:00:01,000 --> 00:00:02,000\nDéjà", false),
+		"UTF-16 big-endian":            "\xfe\xff" + utf16Text("1\n00:00:01,000 --> 00:00:02,000\nDéjà", true),
 	}
 	for name, content := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -38,6 +43,31 @@ func Test_Parse_Decodes_Text(t *testing.T) {
 	}
 }
 
+func utf16Text(text string, bigEndian bool) string {
+	var encoded []byte
+	for _, unit := range utf16.Encode([]rune(text)) {
+		if bigEndian {
+			encoded = binary.BigEndian.AppendUint16(encoded, unit)
+		} else {
+			encoded = binary.LittleEndian.AppendUint16(encoded, unit)
+		}
+	}
+	return string(encoded)
+}
+
+func Test_Parse_Keeps_Valid_Text_Of_Damaged_Files(t *testing.T) {
+	cues, err := Parse([]byte("1\n00:00:01,000 --> 00:00:02,000\nL'été déjà l\xc3 , œuvre"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "L'été déjà lÃ , œuvre", cues[0].Text)
+}
+
+func Test_Parse_Rejects_Unknown_Encodings(t *testing.T) {
+	_, err := Parse([]byte("1\n00:00:01,000 --> 00:00:02,000\nIl a \x9dt\x9d"))
+
+	assert.EqualError(t, err, "failed to decode subtitles: unknown text encoding")
+}
+
 func Test_Parse_Rejects_Files_Without_Cues(t *testing.T) {
 	for _, content := range []string{"", "not a subtitle file"} {
 		_, err := Parse([]byte(content))
@@ -47,7 +77,7 @@ func Test_Parse_Rejects_Files_Without_Cues(t *testing.T) {
 
 func Test_Parse_Accepts_Unusual_Times(t *testing.T) {
 	want := []Cue{{Start: 3 * time.Second, End: 4 * time.Second, Text: "Hello"}}
-	for _, times := range []string{"00:00:03 --> 00:00:04", "00:00:03, 000 --> 00:00:04, 000", "0:0:3.0-->0:0:4.0"} {
+	for _, times := range []string{"00:00:03 --> 00:00:04", "00:00:03, 000 --> 00:00:04, 000", "0:0:3.0-->0:0:4.0", "00:00:02,1000 --> 00:00:03,1000"} {
 		cues, err := Parse([]byte("1\n" + times + "\nHello\n"))
 
 		require.NoError(t, err, times)
