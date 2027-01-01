@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -62,6 +64,15 @@ func New() *cobra.Command {
 
 	cmd.PersistentFlags().BoolVar(&cmdutil.DebugMode, "debug", false, "enable debug mode")
 	cmd.PersistentFlags().IntVar(&cmdutil.MaxConcurrentGoroutines, "max-concurrent-threads", 0, "maximum number of concurrent threads (default depends on the command)")
+	cmd.PersistentFlags().BoolFunc("no-color", "disable colors", func(value string) error {
+		noColor, err := strconv.ParseBool(value)
+		if noColor {
+			pterm.DisableColor()
+			// Its color was set before reading flags.
+			cmd.SetErrPrefix(pterm.RemoveColorFromString(cmd.ErrPrefix()))
+		}
+		return err
+	})
 
 	return cmd
 }

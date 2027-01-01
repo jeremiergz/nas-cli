@@ -17,6 +17,7 @@ import (
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 // The output must end with a single blank line, whether it comes from Cobra or not.
@@ -105,6 +106,41 @@ func Test_Execute_Prints_Errors(t *testing.T) {
 
 			require.ErrorIs(t, Execute(t.Context(), rootCmd), tt.err)
 			assert.Equal(t, tt.want, out.String())
+		})
+	}
+}
+
+func Test_No_Color_Removes_All_Colors(t *testing.T) {
+	tests := map[string]struct {
+		args       []string
+		wantColors bool
+	}{
+		"by default":     {args: []string{"run"}, wantColors: true},
+		"before command": {args: []string{"--no-color", "run"}},
+		"after command":  {args: []string{"run", "--no-color"}},
+		"explicitly off": {args: []string{"run", "--no-color=false"}, wantColors: true},
+		"with a mistake": {args: []string{"--no-color", "run", "--unknown"}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			pterm.EnableColor()
+			t.Cleanup(pterm.EnableColor)
+			out := new(strings.Builder)
+			rootCmd := New()
+			rootCmd.AddCommand(&cobra.Command{Use: "run", RunE: func(cmd *cobra.Command, _ []string) error {
+				tree := ui.NewTree()
+				tree.AppendItem(ui.IconMovie.Title("Movie", "details"))
+				cmd.Println(tree.Render())
+				return errors.New("failed")
+			}})
+			rootCmd.SetErrPrefix(ui.IconError.String())
+			rootCmd.SetOut(out)
+			rootCmd.SetErr(out)
+			rootCmd.SetArgs(tt.args)
+
+			require.Error(t, Execute(t.Context(), rootCmd))
+			assert.Contains(t, out.String(), "\uf057")
+			assert.Equal(t, tt.wantColors, strings.Contains(out.String(), "\x1b["), "%q", out)
 		})
 	}
 }
