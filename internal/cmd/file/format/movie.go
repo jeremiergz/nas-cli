@@ -4,17 +4,15 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/ui"
-	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -41,29 +39,28 @@ func newMovieCmd() *cobra.Command {
 
 			media.PrintMovies(cmd.OutOrStdout(), config.WD, movies)
 
-			if !dryRun {
-				var p prompt.Prompter
-				if yes {
-					for _, m := range movies {
-						if !isValidYear(m.Year()) {
-							return fmt.Errorf("could not find the year of %s, which has to be entered without --yes", m.Basename())
-						}
-					}
-					p = prompt.NewAuto()
-				} else {
-					p = prompt.NewInteractive()
-				}
-				return processMovies(cmd.Context(), cmd.OutOrStdout(), config.WD, movies, config.UID, config.GID, p)
+			if dryRun {
+				return checkRenamings(config.WD, movieRenamings(movies))
 			}
 
-			return nil
+			if yes {
+				for _, m := range movies {
+					if !isValidYear(m.Year()) {
+						return fmt.Errorf("could not find the year of %s, which has to be entered without --yes", m.Basename())
+					}
+				}
+				fmt.Fprintln(cmd.OutOrStdout())
+				return rename(config.WD, movieRenamings(movies), config.UID, config.GID)
+			}
+
+			return processMovies(cmd.Context(), cmd.OutOrStdout(), config.WD, movies, config.UID, config.GID, prompt.NewInteractive())
 		},
 	}
 
 	return cmd
 }
 
-// Processes listed movies using the given prompter for user interaction.
+// Asks for the name of each movie using the given prompter, then renames them all.
 func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Movie, owner, group int, p prompt.Prompter) error {
 	for _, m := range movies {
 		fmt.Fprintln(w)
@@ -79,22 +76,11 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 		}
 		m.SetName(titleInput)
 		m.SetYear(year)
-
-		currentPath := filepath.Join(wd, m.Basename())
-		newPath := filepath.Join(wd, m.FullName())
-
-		if err := os.Rename(currentPath, newPath); err != nil {
-			return fmt.Errorf("could not rename %s to %s: %w", currentPath, newPath, err)
-		}
-
-		if err := fsutil.SetOwnerAndMode(newPath, owner, group, config.FileMode); err != nil {
-			return err
-		}
-
-		ui.PrintSuccess("%s", m.FullName())
 	}
 
-	return nil
+	fmt.Fprintln(w)
+
+	return rename(wd, movieRenamings(movies), owner, group)
 }
 
 // inputYear asks for the year of a movie until it is valid.
@@ -118,4 +104,10 @@ func inputYear(p prompt.Prompter, m *media.Movie) (int, error) {
 // isValidYear reports whether the other commands can read given year in the name of a movie.
 func isValidYear(year int) bool {
 	return year >= 1000 && year <= 9999
+}
+
+func movieRenamings(movies []*media.Movie) []renaming {
+	return lo.Map(movies, func(m *media.Movie, _ int) renaming {
+		return renaming{from: m.Basename(), to: m.FullName()}
+	})
 }

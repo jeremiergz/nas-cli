@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -13,7 +11,6 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/ui"
-	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -50,17 +47,16 @@ func newShowCmd() *cobra.Command {
 
 			media.PrintShows(cmd.OutOrStdout(), config.WD, shows)
 
-			if !dryRun {
-				var p prompt.Prompter
-				if yes {
-					p = prompt.NewAuto()
-				} else {
-					p = prompt.NewInteractive()
-				}
-				return processShows(cmd.Context(), cmd.OutOrStdout(), config.WD, shows, config.UID, config.GID, p)
+			if dryRun {
+				return checkRenamings(config.WD, showRenamings(shows))
 			}
 
-			return nil
+			if yes {
+				fmt.Fprintln(cmd.OutOrStdout())
+				return rename(config.WD, showRenamings(shows), config.UID, config.GID)
+			}
+
+			return processShows(cmd.Context(), cmd.OutOrStdout(), config.WD, shows, config.UID, config.GID, prompt.NewInteractive())
 		},
 	}
 
@@ -69,7 +65,7 @@ func newShowCmd() *cobra.Command {
 	return cmd
 }
 
-// Processes listed shows using the given prompter for user interaction.
+// Asks for the name of each show using the given prompter, then renames all of their episodes.
 func processShows(_ context.Context, w io.Writer, wd string, shows []*media.Show, owner, group int, p prompt.Prompter) error {
 	for _, show := range shows {
 		fmt.Fprintln(w)
@@ -79,24 +75,21 @@ func processShows(_ context.Context, w io.Writer, wd string, shows []*media.Show
 			return err
 		}
 		show.SetName(showName)
+	}
 
+	fmt.Fprintln(w)
+
+	return rename(wd, showRenamings(shows), owner, group)
+}
+
+func showRenamings(shows []*media.Show) []renaming {
+	var renamings []renaming
+	for _, show := range shows {
 		for _, season := range show.Seasons() {
 			for _, episode := range season.Episodes() {
-				currentPath := filepath.Join(wd, episode.Basename())
-				newPath := filepath.Join(wd, episode.FullName())
-
-				if err := os.Rename(currentPath, newPath); err != nil {
-					return fmt.Errorf("could not rename %s to %s: %w", currentPath, newPath, err)
-				}
-
-				if err := fsutil.SetOwnerAndMode(newPath, owner, group, config.FileMode); err != nil {
-					return err
-				}
-
-				ui.PrintSuccess("%s", episode.FullName())
+				renamings = append(renamings, renaming{from: episode.Basename(), to: episode.FullName()})
 			}
 		}
 	}
-
-	return nil
+	return renamings
 }
