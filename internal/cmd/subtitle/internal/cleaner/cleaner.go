@@ -127,8 +127,8 @@ var (
 	// Matches music symbols (♪, ♫) at the start or end of text.
 	musicPattern = regexp.MustCompile(`^\s*[♪♫]|[♪♫]\s*$`)
 
-	// Matches speaker labels like "SPEAKER:" at the start of text.
-	colonPrefixPattern = regexp.MustCompile(`^[A-Z][A-Z0-9 ]*:\s*`)
+	// Matches speaker labels like "SPEAKER:" or "ÉLODIE:" at the start of text. Accents may be separate characters.
+	colonPrefixPattern = regexp.MustCompile(`^\p{Lu}[\p{Lu}\p{Mn}0-9 ]*:\s*`)
 
 	// Matches two or more consecutive spaces.
 	multiSpacePattern = regexp.MustCompile(`  +`)

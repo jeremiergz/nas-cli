@@ -212,6 +212,16 @@ func TestRemoveSDH_SpeakerLabels(t *testing.T) {
 	}
 }
 
+func TestRemoveSDH_SpeakerLabels_With_Accents(t *testing.T) {
+	for _, label := range []string{"ÉLODIE:", "FRANÇOIS 2:", "E\u0301LODIE:", "ÇA:"} {
+		items := removeSDH([]*astisub.Item{newItem(0, 1000, label+" Bonjour.")})
+		assert.Equal(t, []string{"Bonjour."}, itemTexts(items), label)
+	}
+
+	items := removeSDH([]*astisub.Item{newItem(0, 1000, "Écoute: viens.")})
+	assert.Equal(t, []string{"Écoute: viens."}, itemTexts(items))
+}
+
 func TestRemoveHTLMEntities(t *testing.T) {
 	tests := []struct {
 		name     string
