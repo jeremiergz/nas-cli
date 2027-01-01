@@ -1,6 +1,7 @@
 package fsutil
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -74,3 +75,51 @@ func SetOwnerAndMode(path string, uid, gid int, mode fs.FileMode) error {
 	}
 	return nil
 }
+
+// BackupPath returns where to keep the original of a file that is about to be replaced: "_<name>.bak" in the same
+// directory, or "_<name>.2.bak" and so on if that is taken, so that the first original is never lost.
+func BackupPath(path string) string {
+	dir, name := filepath.Split(path)
+	backupPath := filepath.Join(dir, fmt.Sprintf("_%s.bak", name))
+	for i := 2; Exists(backupPath); i++ {
+		backupPath = filepath.Join(dir, fmt.Sprintf("_%s.%d.bak", name, i))
+	}
+	return backupPath
+}
+
+// Exists reports whether there is anything at path, even a broken link.
+func Exists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
+// Replace moves newPath to path. If there is already a file at path, it is kept as a backup.
+func Replace(path, newPath string) error {
+	backupPath := BackupPath(path)
+	backupErr := os.Rename(path, backupPath)
+	if backupErr != nil && !errors.Is(backupErr, os.ErrNotExist) {
+		return fmt.Errorf("failed to back up %s: %w", path, backupErr)
+	}
+	if err := os.Rename(newPath, path); err != nil {
+		err = fmt.Errorf("failed to save %s: %w", path, err)
+		if backupErr == nil {
+			err = errors.Join(err, Restore(path, backupPath))
+		}
+		return err
+	}
+	return nil
+}
+
+// Restore moves a backup back to path. Its error is a [RestoreError].
+func Restore(path, backupPath string) error {
+	if err := os.Rename(backupPath, path); err != nil {
+		return &RestoreError{fmt.Errorf("failed to restore %s: %w", path, err)}
+	}
+	return nil
+}
+
+// RestoreError tells that a file is still under the name of its backup. It matters even when what led to it does not,
+// such as an interruption.
+type RestoreError struct{ error }
+
+func (e *RestoreError) Unwrap() error { return e.error }

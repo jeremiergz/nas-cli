@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -102,7 +101,7 @@ func (p *process) convertToMKV(ctx context.Context) (err error) {
 		fmt.Sprintf(".%s", p.file.Extension()),
 	)
 	newFilePath := fmt.Sprintf("%s.%s", originalFilePathWithoutExtension, util.ExtensionMKV)
-	if _, err := os.Lstat(newFilePath); err == nil {
+	if fsutil.Exists(newFilePath) {
 		return fmt.Errorf("%s already exists", newFilePath)
 	}
 
@@ -175,10 +174,8 @@ func (p *process) convertToMKV(ctx context.Context) (err error) {
 	return nil
 }
 
-// backUp renames given file to "_<name>.bak".
 func backUp(path string) error {
-	backupFilePath := filepath.Join(filepath.Dir(path), fmt.Sprintf("_%s.bak", filepath.Base(path)))
-	if err := os.Rename(path, backupFilePath); err != nil {
+	if err := os.Rename(path, fsutil.BackupPath(path)); err != nil {
 		return fmt.Errorf("failed to back up original file: %w", err)
 	}
 	return nil

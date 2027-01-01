@@ -11,6 +11,8 @@ import (
 
 	"github.com/asticode/go-astisub"
 	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMergeDuplicateTimestamps(t *testing.T) {
@@ -481,6 +483,23 @@ func TestRun_KeepOriginal(t *testing.T) {
 	}
 }
 
+func TestRun_Never_Replaces_First_Backup(t *testing.T) {
+	srtPath := copyTestdataFile(t)
+	original, err := os.ReadFile(srtPath)
+	require.NoError(t, err)
+
+	for range 3 {
+		require.NoError(t, New(srtPath, true).SetTracker(newTestTracker()).Run(t.Context()))
+	}
+
+	dir := filepath.Dir(srtPath)
+	backup, err := os.ReadFile(filepath.Join(dir, "_dirty.srt.bak"))
+	require.NoError(t, err)
+	assert.Equal(t, string(original), string(backup))
+	assert.FileExists(t, filepath.Join(dir, "_dirty.srt.2.bak"))
+	assert.FileExists(t, filepath.Join(dir, "_dirty.srt.3.bak"))
+}
+
 func TestRun_NoTracker(t *testing.T) {
 	proc := New("/tmp/nonexistent.srt", false)
 	err := proc.Run(context.Background())
@@ -523,16 +542,6 @@ func TestRun_InvalidSRTFile(t *testing.T) {
 	}
 }
 
-func TestBackupSubtitleFile_Error(t *testing.T) {
-	_, err := backupSubtitleFile("/nonexistent/path/file.srt")
-	if err == nil {
-		t.Fatal("expected error when file does not exist")
-	}
-	if !strings.Contains(err.Error(), "failed to backup subtitle file") {
-		t.Errorf("unexpected error: %v", err)
-	}
-}
-
 func TestWriteToSRTFile_BackupError(t *testing.T) {
 	subs := astisub.NewSubtitles()
 	_, err := writeToSRTFile(subs, "/nonexistent/path/file.srt")
@@ -563,7 +572,7 @@ func TestWriteToSRTFile_CreateError(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	// Attempt to write - backup file exists but dir isn't writable, so rename in backupSubtitleFile will fail.
+	// Attempt to write - backup file exists but dir isn't writable, so the rename will fail.
 	subs := astisub.NewSubtitles()
 	_, err := writeToSRTFile(subs, srtPath)
 	if err == nil {

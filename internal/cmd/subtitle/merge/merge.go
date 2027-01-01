@@ -177,7 +177,7 @@ func process(ctx context.Context, w io.Writer, files []*media.File, keepOriginal
 
 						subtitlePath := filepath.Join(filepath.Dir(file.FilePath()), subtitleName)
 						c := cleaner.
-							New(subtitlePath, true).
+							New(subtitlePath, keepOriginal).
 							SetOutput(w).
 							SetTracker(tracker)
 						if err := c.Run(ctx); err != nil {

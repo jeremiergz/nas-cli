@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
@@ -212,23 +211,5 @@ func writeFile(path string, content []byte) (err error) {
 		return err
 	}
 
-	backupPath := filepath.Join(dir, fmt.Sprintf("_%s.bak", name))
-	if _, err := os.Stat(backupPath); err == nil {
-		// The first backup is the original file: it must not be overwritten.
-		backupPath = filepath.Join(dir, fmt.Sprintf("_%s.%s.bak", name, time.Now().Format("20060102150405")))
-	}
-	backupErr := os.Rename(path, backupPath)
-	if backupErr != nil && !errors.Is(backupErr, os.ErrNotExist) {
-		return fmt.Errorf("failed to backup subtitle file: %w", backupErr)
-	}
-	if err := os.Rename(file.Name(), path); err != nil {
-		err = fmt.Errorf("failed to save subtitle file: %w", err)
-		if backupErr == nil {
-			if restoreErr := os.Rename(backupPath, path); restoreErr != nil {
-				err = errors.Join(err, fmt.Errorf("failed to restore subtitle file: %w", restoreErr))
-			}
-		}
-		return err
-	}
-	return nil
+	return fsutil.Replace(path, file.Name())
 }

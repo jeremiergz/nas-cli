@@ -81,3 +81,28 @@ func Test_SetOwnerAndMode_Reports_Missing_Files(t *testing.T) {
 
 	assert.ErrorContains(t, err, "could not set owner of")
 }
+
+func Test_Replace_Keeps_All_Previous_Files(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "a.srt")
+	for _, content := range []string{"first", "second", "third"} {
+		newPath := filepath.Join(dir, "new")
+		require.NoError(t, os.WriteFile(newPath, []byte(content), 0o600))
+		require.NoError(t, Replace(path, newPath))
+	}
+
+	for name, want := range map[string]string{"a.srt": "third", "_a.srt.bak": "first", "_a.srt.2.bak": "second"} {
+		content, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err)
+		assert.Equal(t, want, string(content))
+	}
+}
+
+func Test_Replace_Restores_File_On_Failure(t *testing.T) {
+	dir := t.TempDir()
+	createFiles(t, dir, "a.srt")
+
+	assert.Error(t, Replace(filepath.Join(dir, "a.srt"), filepath.Join(dir, "missing")))
+	assert.FileExists(t, filepath.Join(dir, "a.srt"))
+	assert.NoFileExists(t, filepath.Join(dir, "_a.srt.bak"))
+}

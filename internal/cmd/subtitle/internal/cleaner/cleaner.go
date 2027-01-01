@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/jedib0t/go-pretty/v6/progress"
 
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -33,11 +33,6 @@ func New(filePath string, keepOriginal bool) svc.Runnable {
 		keepOriginal: keepOriginal,
 		w:            os.Stdout,
 	}
-}
-
-type backup struct {
-	currentPath  string
-	originalPath string
 }
 
 var cleanupPipeline = []func([]*astisub.Item) []*astisub.Item{
@@ -78,22 +73,16 @@ func (p *process) Run(ctx context.Context) error {
 	subs := astisub.NewSubtitles()
 	subs.Items = cleanedItems
 
-	backups, err := writeToSRTFile(subs, p.filePath)
+	backupFilePath, err := writeToSRTFile(subs, p.filePath)
 	if err != nil {
 		p.tracker.MarkAsErrored()
 		return err
 	}
 
 	if !p.keepOriginal {
-		var errs []error
-		for _, backupFile := range backups {
-			if err := os.Remove(backupFile.currentPath); err != nil {
-				errs = append(errs, err)
-			}
-		}
-		if err := errors.Join(errs...); err != nil {
+		if err := os.Remove(backupFilePath); err != nil {
 			p.tracker.MarkAsErrored()
-			return fmt.Errorf("failed to remove backups: %w", err)
+			return fmt.Errorf("failed to remove backup: %w", err)
 		}
 	}
 
@@ -501,20 +490,17 @@ func fixDashSpacing(items []*astisub.Item) []*astisub.Item {
 
 // writeToSRTFile replaces the file at path, keeping the original as a backup.
 // If it fails, the original is put back in place.
-func writeToSRTFile(subs *astisub.Subtitles, path string) ([]backup, error) {
-	backupFilePath, err := backupSubtitleFile(path)
-	if err != nil {
-		return nil, err
+func writeToSRTFile(subs *astisub.Subtitles, path string) (backupFilePath string, err error) {
+	backupFilePath = fsutil.BackupPath(path)
+	if err := os.Rename(path, backupFilePath); err != nil {
+		return "", fmt.Errorf("failed to back up subtitle file: %w", err)
 	}
 
 	if err := createSRTFile(subs, path); err != nil {
-		if restoreErr := os.Rename(backupFilePath, path); restoreErr != nil {
-			err = errors.Join(err, fmt.Errorf("failed to restore subtitle file: %w", restoreErr))
-		}
-		return nil, err
+		return "", errors.Join(err, fsutil.Restore(path, backupFilePath))
 	}
 
-	return []backup{{currentPath: backupFilePath, originalPath: path}}, nil
+	return backupFilePath, nil
 }
 
 func createSRTFile(subs *astisub.Subtitles, path string) error {
@@ -534,16 +520,4 @@ func createSRTFile(subs *astisub.Subtitles, path string) error {
 	}
 
 	return nil
-}
-
-func backupSubtitleFile(path string) (string, error) {
-	dir := filepath.Dir(path)
-	fileName := filepath.Base(path)
-	backupFilePath := filepath.Join(dir, fmt.Sprintf("_%s.bak", fileName))
-
-	if err := os.Rename(path, backupFilePath); err != nil {
-		return "", fmt.Errorf("failed to backup subtitle file: %w", err)
-	}
-
-	return backupFilePath, nil
 }

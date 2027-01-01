@@ -65,7 +65,7 @@ func (p *process) Run(ctx context.Context) error {
 		return nil
 	}
 
-	videoFileBackupPath := filepath.Join(filepath.Dir(p.file.FilePath()), fmt.Sprintf("_%s.bak", p.file.Basename()))
+	videoFileBackupPath := fsutil.BackupPath(p.file.FilePath())
 
 	err := os.Rename(p.file.FilePath(), videoFileBackupPath)
 	if err != nil {
@@ -150,9 +150,7 @@ type subtitleGroup struct {
 func restoreBackups(backups []backup) error {
 	var errs []error
 	for _, b := range backups {
-		if err := os.Rename(b.currentPath, b.originalPath); err != nil {
-			errs = append(errs, fmt.Errorf("failed to restore %s: %w", b.originalPath, err))
-		}
+		errs = append(errs, fsutil.Restore(b.originalPath, b.currentPath))
 	}
 	return errors.Join(errs...)
 }
@@ -190,7 +188,7 @@ func computeMergeOptions(
 
 	addInput := func(lang, filename string, forced bool) {
 		subtitleFilePath := filepath.Join(videoDir, filename)
-		subtitleFileBackupPath := filepath.Join(videoDir, fmt.Sprintf("_%s.bak", filename))
+		subtitleFileBackupPath := fsutil.BackupPath(subtitleFilePath)
 		if err := os.Rename(subtitleFilePath, subtitleFileBackupPath); err != nil {
 			renameErr = errors.Join(renameErr, fmt.Errorf("failed to back up subtitle %s: %w", filename, err))
 			return
