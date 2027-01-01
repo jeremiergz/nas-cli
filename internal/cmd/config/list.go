@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -38,7 +37,7 @@ func newListCmd() *cobra.Command {
 			var toPrint string
 			switch cmdutil.OutputFormat {
 			case "json":
-				out, _ := json.MarshalIndent(viper.AllSettings(), "", "  ")
+				out, _ := json.MarshalIndent(config.Settings(), "", "  ")
 				toPrint = strings.TrimSpace(string(out))
 
 			case "text":
@@ -47,9 +46,9 @@ func newListCmd() *cobra.Command {
 				width := ui.MaxWidth(config.OrderedKeys)
 				for _, key := range config.OrderedKeys {
 					if isTerminal {
-						values = append(values, fmt.Sprintf("%s  %v", ui.Details(ui.Pad(key, width)), viper.Get(key)))
+						values = append(values, ui.Details(ui.Pad(key, width))+"  "+config.Display(key))
 					} else {
-						values = append(values, fmt.Sprintf("%s=%v", key, viper.Get(key)))
+						values = append(values, key+"="+config.Display(key))
 					}
 				}
 				toPrint = strings.Join(values, "\n")
@@ -58,7 +57,7 @@ func newListCmd() *cobra.Command {
 				var buf bytes.Buffer
 				encoder := yaml.NewEncoder(&buf)
 				encoder.SetIndent(2)
-				if err := encoder.Encode(viper.AllSettings()); err != nil {
+				if err := encoder.Encode(config.Settings()); err != nil {
 					return fmt.Errorf("failed to encode output: %w", err)
 				}
 				toPrint = strings.TrimSpace(buf.String())

@@ -12,7 +12,13 @@ import (
 	"github.com/spf13/viper"
 )
 
-var listKeys = []string{KeySCPDestAnimesPaths, KeySCPDestMoviesPaths, KeySCPDestTVShowsPaths}
+var (
+	listKeys   = []string{KeySCPDestAnimesPaths, KeySCPDestMoviesPaths, KeySCPDestTVShowsPaths}
+	secretKeys = []string{KeyPlexAPIToken, KeyTMDBAPIKey}
+)
+
+// Shown in place of secrets.
+const mask = "********"
 
 // IsList reports whether the entry holds several values.
 func IsList(key string) bool {
@@ -70,7 +76,29 @@ func Values(key string) []string {
 	return []string{fmt.Sprint(viper.Get(key))}
 }
 
-// Display returns the value of an entry on a single line.
+// Display returns the value of an entry on a single line, without its content if it is a secret.
 func Display(key string) string {
-	return strings.Join(Values(key), ", ")
+	value := strings.Join(Values(key), ", ")
+	if value != "" && slices.Contains(secretKeys, key) {
+		return mask
+	}
+	return value
+}
+
+// Settings returns all entries as nested maps, without the content of secrets.
+func Settings() map[string]any {
+	settings := viper.AllSettings()
+	maskSecrets(settings, "")
+	return settings
+}
+
+func maskSecrets(settings map[string]any, prefix string) {
+	for name, value := range settings {
+		key := prefix + name
+		if nested, ok := value.(map[string]any); ok {
+			maskSecrets(nested, key+".")
+		} else if value != "" && slices.Contains(secretKeys, key) {
+			settings[name] = mask
+		}
+	}
 }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -54,4 +55,20 @@ func Test_Display(t *testing.T) {
 	assert.Equal(t, "1s", Display(KeyTermRefreshInterval))
 	assert.Equal(t, "22", Display(KeySSHPort))
 	assert.Equal(t, "/mnt/My Movies, /mnt/b", Display(KeySCPDestMoviesPaths))
+}
+
+func Test_Secrets_Are_Hidden(t *testing.T) {
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	viper.Set(KeyPlexAPIURL, "https://localhost")
+	viper.Set(KeyPlexAPIToken, "secret")
+	viper.Set(KeyTMDBAPIKey, "")
+
+	assert.Equal(t, mask, Display(KeyPlexAPIToken))
+	assert.Empty(t, Display(KeyTMDBAPIKey))
+
+	settings, err := json.Marshal(Settings())
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"plex": {"api": {"token": "********", "url": "https://localhost"}}, "tmdb": {"api": {"key": ""}}}`, string(settings))
+	assert.Equal(t, "secret", viper.GetString(KeyPlexAPIToken))
 }
