@@ -53,10 +53,9 @@ func Test_Outputs_Information_As_YAML(t *testing.T) {
 }
 
 func Test_Fails_When(t *testing.T) {
-	output, err := testInfoOutput(t, "unknown")
+	_, err := testInfoOutput(t, "unknown")
 
-	assert.Error(t, err)
-	assert.Contains(t, output, "invalid value unknown")
+	assert.ErrorContains(t, err, "invalid value unknown")
 }
 
 func testInfoOutput(t *testing.T, format string) (string, error) {

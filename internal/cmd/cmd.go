@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -33,6 +35,8 @@ func New() *cobra.Command {
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			// Arguments are valid from here on, so errors no longer come from a misuse of the command.
 			cmd.SilenceUsage = true
+			// Execute prints them, except when leaving a prompt.
+			cmd.SilenceErrors = true
 
 			if config.ErrLoad != nil {
 				return config.ErrLoad
@@ -65,6 +69,11 @@ func New() *cobra.Command {
 // Execute runs the called command, and ends its output.
 func Execute(ctx context.Context, rootCmd *cobra.Command) error {
 	called, err := rootCmd.ExecuteContextC(ctx)
+
+	if err != nil && called.SilenceErrors && !errors.Is(err, prompt.ErrInterrupted) {
+		// There is one line per failed task, aligned after the icon.
+		rootCmd.PrintErrln(rootCmd.ErrPrefix(), strings.ReplaceAll(err.Error(), "\n", "\n   "))
+	}
 
 	if !hasPrintedUsage(called, err) {
 		cmdutil.EndOutput(err != nil)

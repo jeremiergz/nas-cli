@@ -2,18 +2,21 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/prompt"
 )
 
 // The output must end with a single blank line, whether it comes from Cobra or not.
@@ -78,4 +81,30 @@ func Test_Fails_When_Configuration_Cannot_Be_Loaded(t *testing.T) {
 
 	assert.ErrorContains(t, rootCmd.ExecuteContext(t.Context()), "could not read configuration file")
 	assert.False(t, hasRun)
+}
+
+func Test_Execute_Prints_Errors(t *testing.T) {
+	// Execute also ends the output with a blank line.
+	pterm.SetDefaultOutput(io.Discard)
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"failure":          {err: errors.New("failed"), want: "! failed\n"},
+		"several failures": {err: errors.Join(errors.New("a"), errors.New("b")), want: "! a\n   b\n"},
+		"leaving a prompt": {err: fmt.Errorf("could not ask: %w", prompt.ErrInterrupted), want: ""},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			out := new(strings.Builder)
+			rootCmd := New()
+			rootCmd.AddCommand(&cobra.Command{Use: "run", RunE: func(*cobra.Command, []string) error { return tt.err }})
+			rootCmd.SetErrPrefix("!")
+			rootCmd.SetErr(out)
+			rootCmd.SetArgs([]string{"run"})
+
+			require.ErrorIs(t, Execute(t.Context(), rootCmd), tt.err)
+			assert.Equal(t, tt.want, out.String())
+		})
+	}
 }
