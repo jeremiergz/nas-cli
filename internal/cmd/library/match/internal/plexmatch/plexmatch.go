@@ -3,6 +3,7 @@ package plexmatch
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -198,50 +199,41 @@ func FetchPlexShows(ctx context.Context, kind ShowsKind) ([]*apiShow, error) {
 	return showList.MediaContainer.Metadata, nil
 }
 
-func GetShowDetails(ctx context.Context, title, ratingKey string) (*Show, error) {
-	var meta apiMetadataResponse
-	if err := plexService().Get(ctx, "/library/metadata/"+ratingKey, &meta); err != nil {
-		return nil, fmt.Errorf("failed to get metadata for %q: %w", title, err)
+// GetShowMetadata requests what Plex knows about a show.
+func GetShowMetadata(ctx context.Context, ratingKey string) (*apiMetadataResponse, error) {
+	var metadata apiMetadataResponse
+	if err := plexService().Get(ctx, "/library/metadata/"+ratingKey, &metadata); err != nil {
+		return nil, fmt.Errorf("failed to get metadata: %w", err)
 	}
+	return &metadata, nil
+}
 
-	tvShow := &Show{
-		Name: title,
+// NewShow returns a show ready to be matched, or an error if its metadata is missing something.
+func NewShow(title string, response *apiMetadataResponse) (*Show, error) {
+	if len(response.MediaContainer.Metadata) == 0 {
+		return nil, errors.New("no Plex metadata")
 	}
+	metadata := response.MediaContainer.Metadata[0]
+	show := &Show{Name: title, Description: metadata.Summary}
 
-	if len(meta.MediaContainer.Metadata) > 0 {
-		tvShow.Description = meta.MediaContainer.Metadata[0].Summary
-
-		for _, guid := range meta.MediaContainer.Metadata[0].GUIDs {
-			matches := apiGUIDRegex.FindStringSubmatch(guid.ID)
-			if matches == nil {
-				return nil, fmt.Errorf("could not parse GUID %q for %q", guid.ID, title)
-			}
-			kind := strings.ToLower(matches[1])
-			id := matches[2]
-			tvShow.IDs = append(tvShow.IDs, &ID{
-				Identifier: kind,
-				Value:      id,
-			})
+	for _, guid := range metadata.GUIDs {
+		matches := apiGUIDRegex.FindStringSubmatch(guid.ID)
+		if matches == nil {
+			return nil, fmt.Errorf("unknown ID format %q", guid.ID)
 		}
-
-		sortIDs(tvShow.IDs)
-
-		locations := meta.MediaContainer.Metadata[0].Locations
-		if len(locations) != 1 {
-			return nil, fmt.Errorf("expected exactly one location for %q, got %d", title, len(locations))
-		}
-		tvShow.FolderName = filepath.Base(locations[0].Path)
+		show.IDs = append(show.IDs, &ID{Identifier: strings.ToLower(matches[1]), Value: matches[2]})
 	}
-
-	if tvShow.FolderName == "" {
-		return nil, fmt.Errorf("could not find folder name for %q", title)
+	if len(show.IDs) == 0 {
+		return nil, errors.New("no ID in Plex")
 	}
+	sortIDs(show.IDs)
 
-	if len(tvShow.IDs) == 0 {
-		return nil, fmt.Errorf("could not find IDs for %q", title)
+	if len(metadata.Locations) != 1 {
+		return nil, fmt.Errorf("expected exactly one folder in Plex, got %d", len(metadata.Locations))
 	}
+	show.FolderName = filepath.Base(metadata.Locations[0].Path)
 
-	return tvShow, nil
+	return show, nil
 }
 
 var (

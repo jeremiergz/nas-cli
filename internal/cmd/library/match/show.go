@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/pterm/pterm"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd/library/match/internal/plexmatch"
@@ -64,15 +65,20 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 
 	eg, detailsCtx := cmdutil.NewGroupWithContext(ctx, cmdutil.LimitOrDefault(plex.DefaultConcurrentRequests))
 	results := make([]*plexmatch.Show, len(shows))
+	// Shows that cannot be matched, which must not prevent from matching the others.
+	skipped := make([]error, len(shows))
 
 	for index, show := range shows {
 		eg.Go(func() error {
-			remoteShow, err := plexmatch.GetShowDetails(detailsCtx, show.Title, show.RatingKey)
+			metadata, err := plexmatch.GetShowMetadata(detailsCtx, show.RatingKey)
 			if err != nil {
 				return fmt.Errorf("could not get details for %q: %w", show.Title, err)
 			}
 
-			results[index] = remoteShow
+			results[index], err = plexmatch.NewShow(show.Title, metadata)
+			if err != nil {
+				skipped[index] = fmt.Errorf("%s skipped: %w", show.Title, err)
+			}
 
 			return nil
 		})
@@ -81,6 +87,7 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 		return fmt.Errorf("could not match %ss: %w", kind.DisplayText(), err)
 	}
 
+	results = lo.Compact(results)
 	plexmatch.SortShows(results)
 
 	remoteShows, err := plexmatch.GetShowsDetails(ctx, kind)
@@ -93,12 +100,13 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 	}
 
 	p := prompt.NewInteractive()
-	hasMatchedAny := false
+	hasShowsToMatch := false
 
 	for _, remoteShow := range results {
 		remoteShowDetails := remoteShows[remoteShow.FolderName]
 		if remoteShowDetails == nil {
-			return fmt.Errorf("could not find remote %s folder for %q", kind.DisplayText(), remoteShow.FolderName)
+			skipped = append(skipped, fmt.Errorf("%s skipped: no remote folder named %q", remoteShow.Name, remoteShow.FolderName))
+			continue
 		}
 
 		// Ignore if already fully matched.
@@ -108,6 +116,7 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 			continue
 		}
 
+		hasShowsToMatch = true
 		pterm.Println(formatShow(remoteShow, remoteShowDetails.Path))
 		shouldMatch, err := p.Confirm("Match this show?", true)
 		if err != nil {
@@ -117,13 +126,16 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 			if err := plexmatch.WriteShowMatchingFile(remoteShow, remoteShowDetails.Path); err != nil {
 				return fmt.Errorf("could not write matching file for %q: %w", remoteShow.Name, err)
 			}
-			hasMatchedAny = true
+			ui.PrintSuccess("%s matched", remoteShow.Name)
 		}
 		pterm.Println()
 	}
 
-	if !hasMatchedAny {
+	if !hasShowsToMatch {
 		ui.PrintSuccess("No show to match")
+	}
+	for _, reason := range lo.Compact(skipped) {
+		ui.PrintWarning("%v", reason)
 	}
 
 	return nil
