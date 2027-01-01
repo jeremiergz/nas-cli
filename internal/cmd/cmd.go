@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/pterm/pterm"
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 var (
@@ -81,9 +83,14 @@ func New() *cobra.Command {
 func Execute(ctx context.Context, rootCmd *cobra.Command) error {
 	called, err := rootCmd.ExecuteContextC(ctx)
 
-	if err != nil && called.SilenceErrors && !errors.Is(err, prompt.ErrInterrupted) {
+	toPrint := err
+	if ctx.Err() != nil || errors.Is(err, prompt.ErrInterrupted) {
+		// The user knows why the command stopped, but not that files were left out of place.
+		toPrint = errors.Join(restoreErrors(err)...)
+	}
+	if toPrint != nil && called.SilenceErrors {
 		// There is one line per failed task, aligned after the icon.
-		rootCmd.PrintErrln(rootCmd.ErrPrefix(), strings.ReplaceAll(err.Error(), "\n", "\n   "))
+		rootCmd.PrintErrln(rootCmd.ErrPrefix(), strings.ReplaceAll(toPrint.Error(), "\n", "\n   "))
 	}
 
 	if !hasPrintedUsage(called, err) {
@@ -91,6 +98,19 @@ func Execute(ctx context.Context, rootCmd *cobra.Command) error {
 	}
 
 	return err
+}
+
+// restoreErrors returns every [fsutil.RestoreError] that an error is made of.
+func restoreErrors(err error) []error {
+	switch err := err.(type) {
+	case *fsutil.RestoreError:
+		return []error{err}
+	case interface{ Unwrap() error }:
+		return restoreErrors(err.Unwrap())
+	case interface{ Unwrap() []error }:
+		return lo.FlatMap(err.Unwrap(), func(err error, _ int) []error { return restoreErrors(err) })
+	}
+	return nil
 }
 
 // hasPrintedUsage reports whether Cobra printed the usage because of an error, which already ends with a blank line.

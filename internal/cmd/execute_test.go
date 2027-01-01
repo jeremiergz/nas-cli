@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/ui"
+	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
 // The output must end with a single blank line, whether it comes from Cobra or not.
@@ -105,6 +107,43 @@ func Test_Execute_Prints_Errors(t *testing.T) {
 			rootCmd.SetArgs([]string{"run"})
 
 			require.ErrorIs(t, Execute(t.Context(), rootCmd), tt.err)
+			assert.Equal(t, tt.want, out.String())
+		})
+	}
+}
+
+func Test_Execute_Only_Prints_Files_Left_Out_Of_Place_When_Interrupted(t *testing.T) {
+	pterm.SetDefaultOutput(io.Discard)
+	dir := t.TempDir()
+	restoreErr := fsutil.Restore(filepath.Join(dir, "a.mkv"), filepath.Join(dir, "_a.mkv.bak"))
+	require.Error(t, restoreErr)
+	otherRestoreErr := fsutil.Restore(filepath.Join(dir, "b.mkv"), filepath.Join(dir, "_b.mkv.bak"))
+	killed := errors.New("signal: interrupt")
+
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"files restored": {err: fmt.Errorf("failed to merge: %w", killed), want: ""},
+		"files not restored": {
+			err:  errors.Join(fmt.Errorf("failed: %w", errors.Join(killed, restoreErr)), killed, otherRestoreErr),
+			want: "! " + restoreErr.Error() + "\n   " + otherRestoreErr.Error() + "\n",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			out := new(strings.Builder)
+			rootCmd := New()
+			rootCmd.AddCommand(&cobra.Command{Use: "run", RunE: func(*cobra.Command, []string) error {
+				cancel()
+				return tt.err
+			}})
+			rootCmd.SetErrPrefix("!")
+			rootCmd.SetErr(out)
+			rootCmd.SetArgs([]string{"run"})
+
+			require.ErrorIs(t, Execute(ctx, rootCmd), tt.err)
 			assert.Equal(t, tt.want, out.String())
 		})
 	}
