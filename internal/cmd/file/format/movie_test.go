@@ -70,7 +70,7 @@ func Test_Movie_With_Dry_Run(t *testing.T) {
 	prepareMovies(t, tempDir, baseFiles)
 
 	want := "── \uf07b  " + tempDir + "  1 movie\n" +
-		"   └─ \uf008  Random Movie Name (1992)/Random Movie Name (1992).mkv  ←  Random.Movie.Name.1992.mkv"
+		"   └─ \uf008  Random Movie Name (1992).mkv  ←  Random.Movie.Name.1992.mkv"
 
 	rootCMD := cmd.New()
 	rootCMD.AddCommand(New())

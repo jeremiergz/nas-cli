@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/samber/lo"
+
 	"github.com/jeremiergz/nas-cli/internal/image"
 	"github.com/jeremiergz/nas-cli/internal/media/internal/parser"
 	"github.com/jeremiergz/nas-cli/internal/ui"
@@ -92,15 +94,11 @@ func PrintMovies(out io.Writer, wd string, movies []*Movie) {
 	lw := ui.NewTree()
 	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(movies), "movie")))
 
-	paths := make([]string, len(movies))
-	for i, m := range movies {
-		paths[i] = filepath.Join(fmt.Sprintf("%s (%d)", m.Name(), m.Year()), m.FullName())
-	}
-	width := ui.MaxWidth(paths)
+	width := ui.MaxWidth(lo.Map(movies, func(m *Movie, _ int) string { return m.FullName() }))
 
 	lw.Indent()
-	for i, m := range movies {
-		lw.AppendItem(ui.IconMovie.Label(ui.Pad(paths[i], width)) + ui.Origin(m.Basename()))
+	for _, m := range movies {
+		lw.AppendItem(ui.IconMovie.Label(ui.Pad(m.FullName(), width)) + ui.Origin(m.Basename()))
 	}
 
 	fmt.Fprintln(out, lw.Render())
