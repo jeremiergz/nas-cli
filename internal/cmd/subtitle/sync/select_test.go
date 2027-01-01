@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	audioLabel    = "Audio #1 - English"
-	embeddedLabel = "Subtitles #1 - French"
+	audioLabel    = "\uf028  Audio #1 - 🇺🇸 English"
+	embeddedLabel = "\uf20a  Subtitles #1 - 🇫🇷 French"
 )
 
 var englishAudio = videoInfo{references: []reference{
@@ -68,7 +68,7 @@ func Test_SelectReferences_Asks_Once_For_Similar_Videos(t *testing.T) {
 		"Match the French subtitles of 3 videos against",
 	}, p.questions)
 	assert.Equal(t, [][]string{
-		{audioLabel, embeddedLabel, "Subtitle file - French - *.fre.srt", optionSkip},
+		{audioLabel, embeddedLabel, "\uf15c  Subtitle file - 🇫🇷 French - *.fre.srt", optionSkip},
 		{audioLabel, embeddedLabel, optionSkip},
 	}, p.options)
 	require.Len(t, selected, 5)
@@ -87,7 +87,7 @@ func Test_SelectReferences_Asks_Once_For_Subtitles_Not_Named_After_Videos(t *tes
 		}
 	}
 	videos := map[string]videoInfo{"S01E01.mkv": englishAudio, "S01E02.mkv": englishAudio}
-	p := &scriptedPrompter{answers: []string{"Subtitle file - French - *.fre.srt"}}
+	p := &scriptedPrompter{answers: []string{"\uf15c  Subtitle file - 🇫🇷 French - *.fre.srt"}}
 
 	selected, err := selectReferences(p, jobs, videos, "", "")
 
@@ -100,7 +100,7 @@ func Test_SelectReferences_Asks_Once_For_Subtitles_Not_Named_After_Videos(t *tes
 
 func Test_SelectReferences_Leaves_Reference_Files_As_Is(t *testing.T) {
 	jobs := []syncJob{newJob("Movie", "eng"), newJob("Movie", "fre")}
-	p := &scriptedPrompter{answers: []string{"Subtitle file - French - *.fre.srt"}}
+	p := &scriptedPrompter{answers: []string{"\uf15c  Subtitle file - 🇫🇷 French - *.fre.srt"}}
 
 	selected, err := selectReferences(p, jobs, map[string]videoInfo{"Movie.mkv": englishAudio}, "", "")
 
@@ -113,7 +113,7 @@ func Test_SelectReferences_Leaves_Reference_Files_As_Is(t *testing.T) {
 
 func Test_SelectReferences_Skips_Subtitles(t *testing.T) {
 	jobs := []syncJob{newJob("Movie", "eng"), newJob("Movie", "fre")}
-	p := &scriptedPrompter{answers: []string{optionSkip, "Subtitle file - English - *.eng.srt"}}
+	p := &scriptedPrompter{answers: []string{optionSkip, "\uf15c  Subtitle file - 🇺🇸 English - *.eng.srt"}}
 
 	selected, err := selectReferences(p, jobs, map[string]videoInfo{"Movie.mkv": englishAudio}, "", "")
 
@@ -173,7 +173,7 @@ func Test_SelectReferences_Matches_Forced_Subtitles_Against_Synchronized_Ones(t 
 	}, p.questions)
 	assert.Equal(t, [][]string{
 		{audioLabel, embeddedLabel, optionSkip},
-		{audioLabel, embeddedLabel, "Subtitle file - French - *.fre.srt - synchronized", optionSkip},
+		{audioLabel, embeddedLabel, "\uf15c  Subtitle file - 🇫🇷 French - *.fre.srt - synchronized", optionSkip},
 	}, p.options)
 	require.Len(t, selected, 4)
 	for _, job := range selected[:2] {
@@ -210,7 +210,7 @@ func Test_SelectReferences_Matches_Forced_Subtitles_Against_Embedded_Ones(t *tes
 
 func Test_SelectReferences_Matches_Forced_Subtitles_Against_Reference_Files(t *testing.T) {
 	jobs := []syncJob{newJob("Movie", "eng"), newForcedJob("Movie", "fre"), newJob("Movie", "fre")}
-	p := &scriptedPrompter{answers: []string{"Subtitle file - French - *.fre.srt"}}
+	p := &scriptedPrompter{answers: []string{"\uf15c  Subtitle file - 🇫🇷 French - *.fre.srt"}}
 
 	selected, err := selectReferences(p, jobs, map[string]videoInfo{"Movie.mkv": englishAudio}, "", "")
 

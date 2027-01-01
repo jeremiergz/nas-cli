@@ -38,16 +38,16 @@ func Test_StreamReferences_Lists_Usable_Streams(t *testing.T) {
 
 	// Like in video players, unsupported streams are also counted.
 	assert.Equal(t, []string{
-		"Audio #1 - French - dts 5.1(side) - VFF - default",
-		"Audio #2 - English - ac3 stereo - original",
-		"Audio #4 - Unknown language - ac3",
-		"Subtitles #2 - French - subrip - forced",
+		"\uf028  Audio #1 - 🇫🇷 French - dts 5.1(side) - VFF - default",
+		"\uf028  Audio #2 - 🇺🇸 English - ac3 stereo - original",
+		"\uf028  Audio #4 - Unknown language - ac3",
+		"\uf20a  Subtitles #2 - 🇫🇷 French - subrip - forced",
 	}, labelsOf(references))
 	assert.Equal(t, reference{
 		kind:     referenceKindSubtitle,
 		language: "fre",
 		stream:   6,
-		label:    "Subtitles #2 - French - subrip - forced",
+		label:    "\uf20a  Subtitles #2 - 🇫🇷 French - subrip - forced",
 		isForced: true,
 	}, references[3])
 }
@@ -56,7 +56,7 @@ func Test_StreamReferences_Keeps_Unsupported_Languages_On_Demand(t *testing.T) {
 	streams := []probedStream{{CodecType: "audio", CodecName: "ac3", Tags: map[string]string{"language": "spa"}}}
 
 	assert.Empty(t, streamReferences(streams, false))
-	assert.Equal(t, []string{"Audio #1 - Spanish - ac3"}, labelsOf(streamReferences(streams, true)))
+	assert.Equal(t, []string{"\uf028  Audio #1 - 🇪🇸 Spanish - ac3"}, labelsOf(streamReferences(streams, true)))
 }
 
 func Test_FilterReferences(t *testing.T) {

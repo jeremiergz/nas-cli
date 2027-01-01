@@ -28,6 +28,13 @@ const (
 	referenceKindSynchronizedFile referenceKind = "synchronized"
 )
 
+// Icons shown in front of references. Like the symbols of cmdutil, they need a Nerd Font.
+const (
+	iconAudio        = "\uf028" // nf-fa-volume_up
+	iconSubtitle     = "\uf20a" // nf-fa-closed_captioning
+	iconSubtitleFile = "\uf15c" // nf-fa-file_text
+)
+
 // reference is something to match subtitles against.
 type reference struct {
 	kind referenceKind
@@ -113,12 +120,12 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 		counts[stream.CodecType]++
 
 		var kind referenceKind
-		var name string
+		var icon, name string
 		switch {
 		case stream.CodecType == "audio":
-			kind, name = referenceKindAudio, "Audio"
+			kind, icon, name = referenceKindAudio, iconAudio, "Audio"
 		case stream.CodecType == "subtitle" && slices.Contains(textSubtitleCodecs, stream.CodecName):
-			kind, name = referenceKindSubtitle, "Subtitles"
+			kind, icon, name = referenceKindSubtitle, iconSubtitle, "Subtitles"
 		default:
 			continue
 		}
@@ -128,8 +135,8 @@ func streamReferences(streams []probedStream, anyLanguage bool) []reference {
 		}
 
 		details := []string{
-			fmt.Sprintf("%s #%d", name, counts[stream.CodecType]),
-			displayLanguage(lang),
+			fmt.Sprintf("%s  %s #%d", icon, name, counts[stream.CodecType]),
+			displayLanguageWithFlag(lang),
 			strings.TrimSpace(stream.CodecName + " " + stream.ChannelLayout),
 		}
 		title := streamTag(stream, "title")
@@ -216,6 +223,10 @@ func displayLanguage(language string) string {
 		return name
 	}
 	return "Unknown language"
+}
+
+func displayLanguageWithFlag(language string) string {
+	return strings.TrimSpace(util.ToLanguageFlag(language) + " " + displayLanguage(language))
 }
 
 // normalizeLanguage returns the code used in filenames, e.g. "fre" for "fr", "fra" or "fr-CA".

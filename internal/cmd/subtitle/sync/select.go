@@ -140,7 +140,7 @@ func fileReference(job syncJob) reference {
 		language: job.language,
 		stream:   -1,
 		file:     job.subtitle,
-		label:    fmt.Sprintf("Subtitle file - %s - %s", displayLanguage(job.language), name),
+		label:    fmt.Sprintf("%s  Subtitle file - %s - %s", iconSubtitleFile, displayLanguageWithFlag(job.language), name),
 	}
 }
 
