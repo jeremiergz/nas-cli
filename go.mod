@@ -3,7 +3,6 @@ module github.com/jeremiergz/nas-cli
 go 1.27
 
 require (
-	github.com/asticode/go-astisub v0.45.0
 	github.com/jedib0t/go-pretty/v6 v6.10.0
 	github.com/pkg/sftp v1.13.13
 	github.com/pterm/pterm v0.12.85
@@ -23,8 +22,6 @@ require (
 	atomicgo.dev/cursor v0.2.0 // indirect
 	atomicgo.dev/keyboard v0.2.11 // indirect
 	atomicgo.dev/schedule v0.1.0 // indirect
-	github.com/asticode/go-astikit v0.59.0 // indirect
-	github.com/asticode/go-astits v1.17.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/containerd/console v1.0.5 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
@@ -44,6 +41,5 @@ require (
 	github.com/spf13/pflag v1.1.0 // indirect
 	github.com/subosito/gotenv v1.6.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 )
