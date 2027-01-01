@@ -557,26 +557,23 @@ func process(ctx context.Context, out io.Writer, jobs []syncJob, videos map[stri
 	}
 
 	padder := str.NewPadder(names)
-	errs := make([]error, len(jobs))
-	err := cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
+	return cmdutil.RunWithProgress(out, len(jobs), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for i, job := range jobs {
 			trackers[i].Message = fmt.Sprintf("%s%*s", names[i], padder.PaddingLength(names[i], 1), " ")
 			pw.AppendTracker(trackers[i])
 
 			eg.Go(func() error {
-				errs[i] = syncer.
+				err := syncer.
 					New(job.subtitle, job.language, sources[job.sourceKey()], names[i]).
 					SetOutput(out).
 					SetTracker(trackers[i]).
 					Run(ctx)
-				outputs[names[i]].err = errs[i]
+				outputs[names[i]].err = err
 				close(outputs[names[i]].done)
-				// Reported at the end, to not only show the first failure.
-				return nil
+				return err
 			})
 		}
 	})
-	return errors.Join(append(errs, err)...)
 }
 
 // prepareModel offers to download the speech model if it is needed. If the user declines, ok is false.

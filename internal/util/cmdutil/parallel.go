@@ -2,7 +2,9 @@ package cmdutil
 
 import (
 	"context"
+	"errors"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -15,19 +17,33 @@ const defaultMaxConcurrentGoroutines = 1000
 // Group is an [errgroup.Group] whose tasks end the output of the application if they panic.
 type Group struct {
 	group *errgroup.Group
+
+	// Whether tasks are independent, in which case all of their errors are returned instead of the first one.
+	independent bool
+	mu          sync.Mutex
+	errs        []error
 }
 
 // Go works as in [errgroup.Group.Go].
 func (g *Group) Go(task func() error) {
 	g.group.Go(func() error {
 		defer ExitOnPanic()
-		return task()
+		err := task()
+		if err != nil && g.independent {
+			g.mu.Lock()
+			defer g.mu.Unlock()
+			g.errs = append(g.errs, err)
+			return nil
+		}
+		return err
 	})
 }
 
-// Wait works as in [errgroup.Group.Wait].
+// Wait waits for all tasks. It returns the errors of all independent tasks, or else the first error.
 func (g *Group) Wait() error {
-	return g.group.Wait()
+	// Must come first: tasks add to errs until they are all done.
+	err := g.group.Wait()
+	return errors.Join(append(g.errs, err)...)
 }
 
 // NewGroup returns a group for independent tasks that must all run even if one of them fails.
@@ -36,7 +52,7 @@ func (g *Group) Wait() error {
 func NewGroup(limit int) *Group {
 	eg := &errgroup.Group{}
 	eg.SetLimit(parallelLimit(limit))
-	return &Group{group: eg}
+	return &Group{group: eg, independent: true}
 }
 
 // NewGroupWithContext returns a group for tasks that are useless on their own:

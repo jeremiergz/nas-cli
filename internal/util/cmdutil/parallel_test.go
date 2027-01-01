@@ -77,6 +77,19 @@ func Test_RunWithProgress_Renders_All_Tasks_When_One_Fails(t *testing.T) {
 	assert.Contains(t, out.String(), "third")
 }
 
+func Test_Group_Returns_All_Errors_Of_Independent_Tasks(t *testing.T) {
+	first, second := errors.New("first"), errors.New("second")
+	eg := NewGroup(0)
+	eg.Go(func() error { return first })
+	eg.Go(func() error { return nil })
+	eg.Go(func() error { return second })
+
+	err := eg.Wait()
+	assert.ErrorIs(t, err, first)
+	assert.ErrorIs(t, err, second)
+	assert.NoError(t, NewGroup(0).Wait())
+}
+
 func Test_RunWithProgress_Returns_Without_Tasks(t *testing.T) {
 	assert.NoError(t, RunWithProgress(&SyncBuffer{}, 0, 0, func(*Group, progress.Writer) {}))
 }
