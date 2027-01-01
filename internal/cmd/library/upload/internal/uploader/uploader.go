@@ -189,10 +189,11 @@ func (p *process) Run(ctx context.Context) error {
 	return nil
 }
 
-// newRsyncCommand returns the command that uploads a file to a directory of the remote host.
+// newRsyncCommand returns the command that uploads a file to a directory of the remote host. An interrupted upload is
+// resumed, since --inplace leaves the partial file and Rsync only sends what differs from it. This must not be done with
+// --append, which does not compare contents: it would add the end of the file to another version of it.
 func newRsyncCommand(ctx context.Context, filePath, remoteHost, remoteDir string) *exec.Cmd {
 	options := []string{
-		"--append",
 		"--inplace",
 		"--no-perms",
 		"--no-times",

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -23,27 +24,51 @@ func Test_GetRsyncProgress_Returns_Latest(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func Test_NewRsyncCommand_Uploads_To_Directory_With_Spaces(t *testing.T) {
+// newRemote returns a directory that Rsync can upload to as if it was on a remote host.
+func newRemote(t *testing.T) (remoteDir string) {
+	t.Helper()
 	if _, err := exec.LookPath(cmdutil.CommandRsync); err != nil {
 		t.Skip("rsync is not installed")
 	}
 
-	dir := t.TempDir()
-
 	// Stands for SSH: skips the host, then lets a shell parse the remote command.
-	remoteShell := filepath.Join(dir, "remote-shell")
+	remoteShell := filepath.Join(t.TempDir(), "remote-shell")
 	require.NoError(t, os.WriteFile(remoteShell, []byte("#!/bin/sh\nshift\nexec sh -c \"$*\"\n"), 0o755))
 	t.Setenv("RSYNC_RSH", remoteShell)
 
-	source := filepath.Join(dir, "episode 1.mkv")
-	require.NoError(t, os.WriteFile(source, []byte("content"), 0o644))
-	remoteDir := filepath.Join(dir, "Some Show (2020)", "Season 1")
+	remoteDir = filepath.Join(t.TempDir(), "Some Show (2020)", "Season 1")
 	require.NoError(t, os.MkdirAll(remoteDir, 0o755))
+	return remoteDir
+}
 
-	output, err := newRsyncCommand(t.Context(), source, "nas", remoteDir).CombinedOutput()
-	require.NoError(t, err, string(output))
+func Test_NewRsyncCommand_Ends_With_The_Same_Content(t *testing.T) {
+	content := "new version of the episode"
+	tests := map[string]string{
+		"no remote file":  "",
+		"partial upload":  content[:10],
+		"shorter version": "old version",
+		"same size":       "old version of the episode",
+		"longer version":  "old version of the episode, with more content",
+	}
+	for name, remoteContent := range tests {
+		t.Run(name, func(t *testing.T) {
+			remoteDir := newRemote(t)
+			source := filepath.Join(t.TempDir(), "episode 1.mkv")
+			require.NoError(t, os.WriteFile(source, []byte(content), 0o644))
+			remoteFile := filepath.Join(remoteDir, "episode 1.mkv")
+			if remoteContent != "" {
+				require.NoError(t, os.WriteFile(remoteFile, []byte(remoteContent), 0o644))
+				// Files that have the same size and date are not compared.
+				yesterday := time.Now().Add(-24 * time.Hour)
+				require.NoError(t, os.Chtimes(remoteFile, yesterday, yesterday))
+			}
 
-	uploaded, err := os.ReadFile(filepath.Join(remoteDir, "episode 1.mkv"))
-	require.NoError(t, err)
-	assert.Equal(t, "content", string(uploaded))
+			output, err := newRsyncCommand(t.Context(), source, "nas", remoteDir).CombinedOutput()
+			require.NoError(t, err, string(output))
+
+			uploaded, err := os.ReadFile(remoteFile)
+			require.NoError(t, err)
+			assert.Equal(t, content, string(uploaded))
+		})
+	}
 }
