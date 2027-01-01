@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -42,9 +43,14 @@ func newListCmd() *cobra.Command {
 
 			case "text":
 				values := []string{}
+				isTerminal := ui.IsTerminal(out)
+				width := ui.MaxWidth(config.OrderedKeys)
 				for _, key := range config.OrderedKeys {
-					format := "%s=%v"
-					values = append(values, fmt.Sprintf(format, key, viper.Get(key)))
+					if isTerminal {
+						values = append(values, fmt.Sprintf("%s  %v", ui.Details(ui.Pad(key, width)), viper.Get(key)))
+					} else {
+						values = append(values, fmt.Sprintf("%s=%v", key, viper.Get(key)))
+					}
 				}
 				toPrint = strings.Join(values, "\n")
 
