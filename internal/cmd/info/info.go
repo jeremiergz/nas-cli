@@ -11,6 +11,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -49,12 +50,16 @@ func New() *cobra.Command {
 				toPrint = strings.TrimSpace(string(out))
 
 			case "text":
-				values := []string{}
-				for key, value := range info {
-					values = append(values, fmt.Sprintf("%s%-9s %s", strings.ToUpper(key[0:1]), key[1:]+":", value))
+				if ui.IsTerminal(out) {
+					toPrint = formatForTerminal()
+				} else {
+					values := []string{}
+					for key, value := range info {
+						values = append(values, fmt.Sprintf("%s%-9s %s", strings.ToUpper(key[0:1]), key[1:]+":", value))
+					}
+					sort.Strings(values)
+					toPrint = strings.Join(values, "\n")
 				}
-				sort.Strings(values)
-				toPrint = strings.Join(values, "\n")
 
 			case "yaml":
 				var buf bytes.Buffer
@@ -75,4 +80,21 @@ func New() *cobra.Command {
 	cmdutil.AddOutputFlag(cmd)
 
 	return cmd
+}
+
+func formatForTerminal() string {
+	var lines []string
+	for _, detail := range []struct {
+		icon        ui.Icon
+		name, value string
+	}{
+		{ui.IconTag, "Version", config.Version},
+		{ui.IconClock, "Built", config.BuildDate},
+		{ui.IconChip, "Compiler", config.Compiler},
+		{ui.IconCommit, "Commit", config.GitCommit},
+		{ui.IconComputer, "Platform", config.Platform},
+	} {
+		lines = append(lines, detail.icon.Label(ui.Details(ui.Pad(detail.name, 10))+detail.value))
+	}
+	return strings.Join(lines, "\n")
 }
