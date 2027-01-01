@@ -3,6 +3,9 @@ package missing
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +13,7 @@ import (
 
 	"github.com/pterm/pterm"
 
+	"github.com/jeremiergz/nas-cli/internal/service/plex"
 	"github.com/jeremiergz/nas-cli/internal/service/tmdb"
 )
 
@@ -158,5 +162,41 @@ func TestMissingEpisodesRejectsInvalidAirDate(t *testing.T) {
 	}, time.Now())
 	if err == nil {
 		t.Fatal("missingEpisodes() error = nil, want invalid air date error")
+	}
+}
+
+func TestLoadPlexShowSkipsShowsWithoutValidID(t *testing.T) {
+	guids := map[string]string{
+		"/library/metadata/1": `[{"id":"tmdb://42"}]`,
+		"/library/metadata/2": `[{"id":"tvdb://42"}]`,
+		"/library/metadata/3": `[{"id":"tmdb://unusual"}]`,
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if guid, ok := guids[r.URL.Path]; ok {
+			fmt.Fprintf(w, `{"MediaContainer":{"Metadata":[{"Guid":%s}]}}`, guid)
+		} else if r.URL.Path == "/library/metadata/1/allLeaves" {
+			fmt.Fprint(w, `{"MediaContainer":{"Metadata":[{"parentIndex":1,"index":1}]}}`)
+		} else {
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	client := plex.NewService(server.URL, "token")
+
+	for ratingKey, want := range map[string]string{"1": "", "2": "no TMDB ID in Plex", "3": `invalid TMDB GUID "tmdb://unusual"`} {
+		item, err := loadPlexShow(t.Context(), client, ratingKey, "Show", "TV show")
+		if err != nil {
+			t.Fatalf("loadPlexShow(%s) error = %v", ratingKey, err)
+		}
+		if got := fmt.Sprint(item.skipped); want != "" && got != want {
+			t.Errorf("loadPlexShow(%s) skipped = %q, want %q", ratingKey, got, want)
+		}
+		if want == "" && (item.skipped != nil || item.tmdbID != "42" || len(item.episodes) != 1) {
+			t.Errorf("loadPlexShow(%s) = %#v, want a show with its episode", ratingKey, item)
+		}
+	}
+
+	if _, err := loadPlexShow(t.Context(), client, "unknown", "Show", "TV show"); err == nil {
+		t.Error("loadPlexShow() error = nil when Plex fails")
 	}
 }

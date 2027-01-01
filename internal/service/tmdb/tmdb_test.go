@@ -2,6 +2,7 @@ package tmdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -281,5 +282,17 @@ func TestRequestErrorDoesNotExposeAPIKey(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret-key") {
 		t.Errorf("request() error = %q, want it without the API key", err)
+	}
+}
+
+func TestEpisodesReportsUnknownSeries(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	service := NewService("test-key")
+	service.baseURL = server.URL
+	service.client = server.Client()
+
+	if _, err := service.Episodes(t.Context(), "42", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Episodes() error = %v, want %v", err, ErrNotFound)
 	}
 }

@@ -3,6 +3,7 @@ package missing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -33,6 +34,8 @@ type show struct {
 	kind     string
 	tmdbID   string
 	episodes map[int]map[int]struct{}
+	// Why the show cannot be checked, which must not prevent from checking the others.
+	skipped error
 }
 
 type plexGUID struct {
@@ -128,17 +131,15 @@ func processMissing(cmd *cobra.Command, kind string) error {
 	group, ctx := cmdutil.NewGroupWithContext(cmd.Context(), 0)
 	for index, item := range shows {
 		group.Go(func() error {
-			episodes, err := service.Episodes(ctx, item.tmdbID, item.episodes)
-			if err != nil {
-				return fmt.Errorf("could not check %s %q: %w", item.kind, item.name, err)
-			}
-			notStored, err := missingEpisodes(item.episodes, episodes, checkedAt)
-			if err != nil {
-				return fmt.Errorf("could not check episode air dates for %q: %w", item.name, err)
-			}
-			if len(notStored) > 0 {
-				results[index] = showMissing{show: item, episodes: notStored}
-				hasMissing[index] = true
+			if item.skipped == nil {
+				notStored, err := item.findMissing(ctx, service, checkedAt)
+				if err != nil {
+					return fmt.Errorf("could not check %s %q: %w", item.kind, item.name, err)
+				}
+				if len(notStored) > 0 {
+					results[index] = showMissing{show: item, episodes: notStored}
+					hasMissing[index] = true
+				}
 			}
 			completed := int(comparedShows.Add(1))
 			spinnerUpdateMu.Lock()
@@ -157,9 +158,31 @@ func processMissing(cmd *cobra.Command, kind string) error {
 	}
 	if missingCount == 0 {
 		ui.PrintSuccess("No missing episode")
-		return nil
+	} else if err := renderMissing(cmd.OutOrStdout(), kind, missingShows, missingCount); err != nil {
+		return err
 	}
-	return renderMissing(cmd.OutOrStdout(), kind, missingShows, missingCount)
+	for _, item := range shows {
+		if item.skipped != nil {
+			ui.PrintWarning("%s skipped: %v", item.name, item.skipped)
+		}
+	}
+	return nil
+}
+
+// findMissing returns the aired episodes that are not stored. If the data of TMDB cannot be used, the show is marked
+// as skipped.
+func (s *show) findMissing(ctx context.Context, service *tmdb.Service, now time.Time) ([]tmdb.Episode, error) {
+	catalog, err := service.Episodes(ctx, s.tmdbID, s.episodes)
+	if errors.Is(err, tmdb.ErrNotFound) {
+		s.skipped = err
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	missing, err := missingEpisodes(s.episodes, catalog, now)
+	s.skipped = err
+	return missing, nil
 }
 
 type showMissing struct {
@@ -330,12 +353,18 @@ func loadPlexShow(ctx context.Context, client *plex.Service, ratingKey, name, ki
 	if err := client.Get(ctx, "/library/metadata/"+ratingKey, &metadata); err != nil {
 		return nil, fmt.Errorf("failed to get Plex metadata for %q: %w", name, err)
 	}
-	if len(metadata.MediaContainer.Metadata) == 0 {
-		return nil, fmt.Errorf("no Plex metadata returned for %q", name)
+	item := &show{
+		name:     name,
+		kind:     kind,
+		episodes: make(map[int]map[int]struct{}),
 	}
-	tmdbID, err := tmdbIDFromGUIDs(metadata.MediaContainer.Metadata[0].GUIDs)
-	if err != nil {
-		return nil, fmt.Errorf("invalid Plex show %q: %w", name, err)
+	if len(metadata.MediaContainer.Metadata) == 0 {
+		item.skipped = errors.New("no Plex metadata")
+		return item, nil
+	}
+	item.tmdbID, item.skipped = tmdbIDFromGUIDs(metadata.MediaContainer.Metadata[0].GUIDs)
+	if item.skipped != nil {
+		return item, nil
 	}
 
 	var leaves struct {
@@ -350,12 +379,6 @@ func loadPlexShow(ctx context.Context, client *plex.Service, ratingKey, name, ki
 		return nil, fmt.Errorf("failed to list Plex episodes for %q: %w", name, err)
 	}
 
-	item := &show{
-		name:     name,
-		kind:     kind,
-		tmdbID:   tmdbID,
-		episodes: make(map[int]map[int]struct{}),
-	}
 	for _, episode := range leaves.MediaContainer.Metadata {
 		if episode.ParentIndex < 0 || episode.Index < 1 {
 			continue
@@ -379,5 +402,5 @@ func tmdbIDFromGUIDs(guids []plexGUID) (string, error) {
 		}
 		return "", fmt.Errorf("invalid TMDB GUID %q", guid.ID)
 	}
-	return "", fmt.Errorf("no TMDB ID found in Plex show metadata")
+	return "", fmt.Errorf("no TMDB ID in Plex")
 }

@@ -59,6 +59,9 @@ func (s *Service) SetRateLimitHandler(handler func(time.Duration)) {
 	s.mu.Unlock()
 }
 
+// ErrNotFound is returned when TMDB does not know an ID, or no longer does.
+var ErrNotFound = errors.New("not found on TMDB")
+
 type Episode struct {
 	SeasonNumber  int
 	EpisodeNumber int
@@ -231,6 +234,9 @@ func (s *Service) request(ctx context.Context, path string) ([]byte, error) {
 			}
 			if closeErr != nil {
 				return nil, fmt.Errorf("failed to close TMDB error response: %w", closeErr)
+			}
+			if resp.StatusCode == http.StatusNotFound {
+				return nil, ErrNotFound
 			}
 			return nil, fmt.Errorf("TMDB returned HTTP %s: %s", resp.Status, string(body))
 		}
