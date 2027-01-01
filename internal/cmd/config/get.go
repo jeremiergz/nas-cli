@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 )
@@ -21,10 +20,9 @@ func newGetCmd() *cobra.Command {
 		ValidArgs: config.OrderedKeys,
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			key := args[0]
-
-			value := viper.GetString(key)
-			fmt.Fprintln(cmd.OutOrStdout(), value)
+			for _, value := range config.Values(args[0]) {
+				fmt.Fprintln(cmd.OutOrStdout(), value)
+			}
 
 			return nil
 		},
