@@ -44,6 +44,11 @@ func newMovieCmd() *cobra.Command {
 			if !dryRun {
 				var p prompt.Prompter
 				if yes {
+					for _, m := range movies {
+						if !isValidYear(m.Year()) {
+							return fmt.Errorf("could not find the year of %s, which has to be entered without --yes", m.Basename())
+						}
+					}
 					p = prompt.NewAuto()
 				} else {
 					p = prompt.NewInteractive()
@@ -68,16 +73,12 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 			return err
 		}
 
-		yearInput, err := p.Input(ui.IconCalendar.Title("Year"), strconv.Itoa(m.Year()))
+		year, err := inputYear(p, m)
 		if err != nil {
 			return err
 		}
-		yearInt, err := strconv.Atoi(yearInput)
-		if err != nil {
-			continue
-		}
 		m.SetName(titleInput)
-		m.SetYear(yearInt)
+		m.SetYear(year)
 
 		currentPath := filepath.Join(wd, m.Basename())
 		newPath := filepath.Join(wd, m.FullName())
@@ -94,4 +95,27 @@ func processMovies(_ context.Context, w io.Writer, wd string, movies []*media.Mo
 	}
 
 	return nil
+}
+
+// inputYear asks for the year of a movie until it is valid.
+func inputYear(p prompt.Prompter, m *media.Movie) (int, error) {
+	defaultYear := ""
+	if isValidYear(m.Year()) {
+		defaultYear = strconv.Itoa(m.Year())
+	}
+	for {
+		input, err := p.Input(ui.IconCalendar.Title("Year"), defaultYear)
+		if err != nil {
+			return 0, err
+		}
+		if year, err := strconv.Atoi(input); err == nil && isValidYear(year) {
+			return year, nil
+		}
+		ui.PrintWarning("%q is not a year", input)
+	}
+}
+
+// isValidYear reports whether the other commands can read given year in the name of a movie.
+func isValidYear(year int) bool {
+	return year >= 1000 && year <= 9999
 }

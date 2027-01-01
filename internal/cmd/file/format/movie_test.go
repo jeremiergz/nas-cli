@@ -416,7 +416,7 @@ func Test_Movie_ProcessMovies_With_Year_Input_Interrupt(t *testing.T) {
 	assert.FileExists(t, filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
 }
 
-func Test_Movie_ProcessMovies_With_Invalid_Year(t *testing.T) {
+func Test_Movie_ProcessMovies_Asks_For_Invalid_Year_Again(t *testing.T) {
 	tempDir := t.TempDir()
 	prepareMovies(t, tempDir, []string{"Random.Movie.Name.1992.mkv"})
 
@@ -427,6 +427,8 @@ func Test_Movie_ProcessMovies_With_Invalid_Year(t *testing.T) {
 		inputResults: []mockInputResult{
 			{value: "Random Movie Name"},
 			{value: "not-a-number"},
+			{value: "92"},
+			{value: "1992"},
 		},
 	}
 
@@ -436,8 +438,9 @@ func Test_Movie_ProcessMovies_With_Invalid_Year(t *testing.T) {
 	err = processMovies(context.Background(), output, tempDir, movies, os.Getuid(), os.Getgid(), p)
 	assert.NoError(t, err)
 
-	// File should NOT be renamed since year was invalid (skipped).
-	assert.FileExists(t, filepath.Join(tempDir, "Random.Movie.Name.1992.mkv"))
+	assert.Contains(t, output.String(), `"not-a-number" is not a year`)
+	assert.Contains(t, output.String(), `"92" is not a year`)
+	assert.FileExists(t, filepath.Join(tempDir, "Random Movie Name (1992).mkv"))
 }
 
 func Test_Movie_ProcessMovies_Rename_Error(t *testing.T) {
