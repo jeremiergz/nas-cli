@@ -13,8 +13,8 @@ import (
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
 
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
-	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"

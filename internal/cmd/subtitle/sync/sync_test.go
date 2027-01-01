@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/srt"
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"

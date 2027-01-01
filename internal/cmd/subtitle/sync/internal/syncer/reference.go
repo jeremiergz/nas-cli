@@ -13,9 +13,9 @@ import (
 
 	"github.com/samber/lo"
 
+	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/aligner"
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/parakeet"
-	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle/sync/internal/srt"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
