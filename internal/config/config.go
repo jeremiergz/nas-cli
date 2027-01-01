@@ -116,7 +116,6 @@ func init() {
 		viper.SetConfigName(Filename)
 		viper.AddConfigPath(Dir)
 		viper.SetConfigType("yaml")
-		viper.AutomaticEnv()
 		if err := viper.ReadInConfig(); err != nil {
 			if _, ok := err.(viper.ConfigFileNotFoundError); !ok {
 				ErrLoad = fmt.Errorf("could not read configuration file: %w", err)

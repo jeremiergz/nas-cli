@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/jeremiergz/nas-cli/internal/cmd"
@@ -34,4 +35,21 @@ func Test_Config_Get(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("%s\n", currentUser.Username), output.String())
 	_, err = os.Stat(filepath.Join(tempDir, config.Filename))
 	assert.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func Test_Config_Get_Ignores_Environment(t *testing.T) {
+	config.Dir = t.TempDir()
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+	// Set by all terminals, and is not about the "term" entries.
+	t.Setenv("TERM", "xterm-256color")
+
+	rootCMD := cmd.New()
+	rootCMD.AddCommand(New())
+	output := new(bytes.Buffer)
+	rootCMD.SetOut(output)
+	rootCMD.SetArgs([]string{"config", "get", config.KeyTermRefreshInterval})
+
+	assert.NoError(t, rootCMD.Execute())
+	assert.Equal(t, "1s\n", output.String())
 }
