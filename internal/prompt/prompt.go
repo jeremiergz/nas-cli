@@ -3,8 +3,11 @@ package prompt
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/pterm/pterm"
+
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 // ErrInterrupted is returned when the user leaves a prompt with ^C.
@@ -31,21 +34,16 @@ type Prompter interface {
 // SelectMediaType asks the user to pick one of the given media types.
 // It returns [ErrInterrupted] on ^C so that callers can clean up, unlike pterm which exits the process.
 func SelectMediaType(options ...string) (string, error) {
-	isInterrupted := false
-	selected, err := pterm.DefaultInteractiveSelect.
-		WithDefaultText("Select media type").
-		WithOptions(options).
-		WithOnInterruptFunc(func() {
-			isInterrupted = true
-		}).
-		Show()
-	if isInterrupted {
-		return "", ErrInterrupted
+	labels := make([]string, len(options))
+	for i, option := range options {
+		icon, name := ui.MediaType(option)
+		labels[i] = icon.Label(name)
 	}
+	selected, err := NewInteractive().Select("Select media type", labels, labels[0])
 	if err != nil {
-		return "", fmt.Errorf("failed to select media type: %w", err)
+		return "", err
 	}
-	return selected, nil
+	return options[slices.Index(labels, selected)], nil
 }
 
 // Uses pterm for real terminal interaction.
@@ -60,8 +58,9 @@ func (p *InteractivePrompter) Confirm(label string, defaultValue bool) (bool, er
 	isInterrupted := false
 	result, err := pterm.DefaultInteractiveConfirm.
 		WithConfirmText("y").
-		WithDefaultText(label).
+		WithDefaultText(ui.IconQuestion.Title(label)).
 		WithDefaultValue(defaultValue).
+		WithDelimiter(" ").
 		WithOnInterruptFunc(func() {
 			isInterrupted = true
 		}).
@@ -84,6 +83,7 @@ func (p *InteractivePrompter) Input(label, defaultValue string) (string, error) 
 	result, err := pterm.DefaultInteractiveTextInput.
 		WithDefaultText(label).
 		WithDefaultValue(defaultValue).
+		WithDelimiter("  ").
 		WithOnInterruptFunc(func() {
 			isInterrupted = true
 		}).
@@ -100,7 +100,8 @@ func (p *InteractivePrompter) Input(label, defaultValue string) (string, error) 
 func (p *InteractivePrompter) Select(label string, options []string, defaultOption string) (string, error) {
 	isInterrupted := false
 	selected, err := pterm.DefaultInteractiveSelect.
-		WithDefaultText(label).
+		WithDefaultText(ui.Bold(label)).
+		WithFilterInputPlaceholder(pterm.Gray("[type to search]")).
 		WithOptions(options).
 		WithDefaultOption(defaultOption).
 		WithMaxHeight(10).

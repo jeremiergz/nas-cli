@@ -27,7 +27,7 @@ func main() {
 func run() int {
 	defer cmdutil.ExitOnPanic()
 
-	pterm.DefaultInteractiveTextInput.TextStyle = pterm.NewStyle(pterm.FgGray)
+	pterm.DefaultInteractiveTextInput.TextStyle = pterm.NewStyle()
 
 	pterm.Error.Prefix = pterm.Prefix{Text: " " + cmdutil.SymbolError, Style: pterm.NewStyle(pterm.FgRed)}
 	pterm.Error.MessageStyle = pterm.NewStyle()
@@ -42,12 +42,14 @@ func run() int {
 	pterm.Warning.MessageStyle = pterm.NewStyle()
 
 	pterm.DefaultSpinner.RemoveWhenDone = true
-	pterm.DefaultSpinner.Style = pterm.NewStyle()
+	pterm.DefaultSpinner.Style = pterm.NewStyle(pterm.FgBlue)
+	pterm.DefaultSpinner.MessageStyle = pterm.NewStyle(pterm.FgGray)
 
-	pterm.DefaultInteractiveConfirm.SuffixStyle = pterm.NewStyle(pterm.FgBlue)
+	pterm.DefaultInteractiveConfirm.SuffixStyle = pterm.NewStyle(pterm.FgGray)
 	pterm.DefaultInteractiveConfirm.TextStyle = pterm.NewStyle()
 
 	pterm.DefaultInteractiveSelect.OptionStyle = pterm.NewStyle()
+	pterm.DefaultInteractiveSelect.SelectedOptionStyle = pterm.NewStyle(pterm.FgBlue, pterm.Bold)
 	pterm.DefaultInteractiveSelect.SelectorStyle = pterm.NewStyle(pterm.FgBlue)
 	pterm.DefaultInteractiveSelect.TextStyle = pterm.NewStyle()
 
