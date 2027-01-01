@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
@@ -80,12 +81,12 @@ func New() *cobra.Command {
 
 			var entries []mkvEntry
 			for _, f := range mkvFiles {
-				streams, durationNS, err := probeSubtitles(ctx, filepath.Join(config.WD, f))
+				entry, err := probeSubtitles(ctx, f)
 				if err != nil {
 					return err
 				}
-				if len(streams) > 0 {
-					entries = append(entries, mkvEntry{file: f, streams: streams, duration: durationNS})
+				if len(entry.streams) > 0 {
+					entries = append(entries, entry)
 				}
 			}
 
@@ -144,25 +145,29 @@ func displayList(out io.Writer, wd string, entries []mkvEntry) {
 	for _, e := range entries {
 		lw.AppendItem(ui.IconVideo.Title(e.file))
 
-		outFiles := lo.Map(e.streams, func(s extractor.SubtitleStream, _ int) string {
-			return extractor.OutputFilename(e.file, s.Lang, s.Forced)
-		})
+		outFiles := extractor.OutputFilenames(e.file, e.streams)
 		width := ui.MaxWidth(outFiles)
 		lw.Indent()
 		for i, s := range e.streams {
-			details := []string{fmt.Sprintf("#%d", s.SubtitleIndex+1), s.CodecName, s.Encoding}
-			if s.Forced {
-				details = append(details, "forced")
-			}
-			if s.Title != "" {
-				details = append(details, s.Title)
-			}
 			lw.AppendItem(ui.IconSubtitleFile.Label(ui.Flag(s.Lang)+" "+ui.Pad(outFiles[i], width)) +
-				ui.Origin(ui.IconSubtitle.Label(ui.Details(lo.Compact(details)...))))
+				ui.Origin(ui.IconSubtitle.Label(describeStream(s))))
+			if path := filepath.Join(wd, outFiles[i]); fsutil.Exists(path) {
+				lw.Indent()
+				lw.AppendItem(ui.IconWarning.Label(pterm.Yellow("already exists, will be kept as " + filepath.Base(fsutil.BackupPath(path)))))
+				lw.UnIndent()
+			}
 		}
 		lw.UnIndent()
 	}
 	fmt.Fprintln(out, lw.Render())
+}
+
+func describeStream(s extractor.SubtitleStream) string {
+	details := []string{fmt.Sprintf("#%d", s.SubtitleIndex+1), s.CodecName, s.Encoding}
+	if s.Forced {
+		details = append(details, "forced")
+	}
+	return ui.Details(lo.Compact(append(details, s.Title))...)
 }
 
 // Extracts subtitles from MKV files using ffmpeg.
@@ -216,9 +221,11 @@ type mkvTrackProperties struct {
 	TrackName   string `json:"track_name,omitempty"`
 }
 
-// probeSubtitles returns all subtitle streams (including forced) found in the given file,
-// along with the container duration in nanoseconds (0 if unavailable).
-func probeSubtitles(ctx context.Context, filePath string) ([]extractor.SubtitleStream, int64, error) {
+// probeSubtitles returns all subtitle streams (including forced) found in the given file of the working directory,
+// along with its duration (0 if unavailable).
+func probeSubtitles(ctx context.Context, file string) (mkvEntry, error) {
+	entry := mkvEntry{file: file}
+	filePath := filepath.Join(config.WD, file)
 	args := []string{
 		"--identification-format", "json",
 		"--identify",
@@ -229,20 +236,18 @@ func probeSubtitles(ctx context.Context, filePath string) ([]extractor.SubtitleS
 	identify := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, args...)
 	identify.Stdout = out
 	if _, err := cmdutil.MKVToolNixWarnings(ctx, identify.Run(), out); err != nil {
-		return nil, 0, fmt.Errorf("mkvmerge identify failed on %s: %w", filePath, err)
+		return entry, fmt.Errorf("mkvmerge identify failed on %s: %w", filePath, err)
 	}
 
 	var result mkvIdentification
 	if err := json.Unmarshal([]byte(out.String()), &result); err != nil {
-		return nil, 0, fmt.Errorf("failed to parse mkvmerge output: %w", err)
+		return entry, fmt.Errorf("failed to parse mkvmerge output: %w", err)
 	}
 
-	var durationNS int64
 	if result.Container != nil && result.Container.Properties != nil {
-		durationNS = result.Container.Properties.Duration
+		entry.duration = result.Container.Properties.Duration
 	}
 
-	var streams []extractor.SubtitleStream
 	subtitleIndex := 0
 	for _, track := range result.Tracks {
 		if track.Type != "subtitles" {
@@ -254,16 +259,17 @@ func probeSubtitles(ctx context.Context, filePath string) ([]extractor.SubtitleS
 		if lang == "" {
 			lang = "und"
 		}
-		streams = append(streams, extractor.SubtitleStream{
+		stream := extractor.SubtitleStream{
 			CodecName:     track.Codec,
 			Encoding:      track.Properties.Encoding,
 			Forced:        isForced,
 			Lang:          lang,
 			SubtitleIndex: subtitleIndex,
 			Title:         track.Properties.TrackName,
-		})
+		}
+		entry.streams = append(entry.streams, stream)
 		subtitleIndex++
 	}
 
-	return streams, durationNS, nil
+	return entry, nil
 }

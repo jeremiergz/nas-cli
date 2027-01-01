@@ -41,14 +41,23 @@ type SubtitleStream struct {
 	Title string
 }
 
-// OutputFilename returns the expected .srt filename for the given input file and language.
-// Forced subtitle files include ".forced" before the extension.
-func OutputFilename(inputFile, lang string, forced bool) string {
-	basename := strings.TrimSuffix(inputFile, ".mkv")
-	if forced {
-		return fmt.Sprintf("%s.%s.forced.srt", basename, lang)
+// OutputFilenames returns the name of the .srt file of each stream of given video: "<name>.<language>.srt", or
+// "<name>.<language>.forced.srt" for forced subtitles. A number is added to the next ones in the same language.
+func OutputFilenames(inputFile string, streams []SubtitleStream) []string {
+	filenames := make([]string, len(streams))
+	counts := map[string]int{}
+	for i, stream := range streams {
+		name := strings.TrimSuffix(inputFile, filepath.Ext(inputFile)) + "." + stream.Lang
+		if stream.Forced {
+			name += ".forced"
+		}
+		counts[name]++
+		if count := counts[name]; count > 1 {
+			name = fmt.Sprintf("%s.%d", name, count)
+		}
+		filenames[i] = name + ".srt"
 	}
-	return fmt.Sprintf("%s.%s.srt", basename, lang)
+	return filenames
 }
 
 type process struct {
@@ -77,9 +86,10 @@ func (p *process) Run(ctx context.Context) error {
 
 	inputPath := filepath.Join(config.WD, p.inputFile)
 
+	outputFilenames := OutputFilenames(p.inputFile, p.streams)
 	for i, stream := range p.streams {
-		outFile := OutputFilename(p.inputFile, stream.Lang, stream.Forced)
-		outPath := filepath.Join(config.WD, outFile)
+		// Written under a temporary name, so that an existing file is only replaced by a complete one.
+		tmpPath := filepath.Join(config.WD, "."+outputFilenames[i]+".tmp")
 
 		args := []string{
 			"-y",
@@ -87,7 +97,8 @@ func (p *process) Run(ctx context.Context) error {
 			"-i", inputPath,
 			"-map", fmt.Sprintf("0:s:%d", stream.SubtitleIndex),
 			"-progress", "pipe:1",
-			outPath,
+			"-f", "srt",
+			tmpPath,
 		}
 
 		ffmpeg := exec.CommandContext(ctx, cmdutil.CommandFFmpeg, args...)
@@ -124,16 +135,20 @@ func (p *process) Run(ctx context.Context) error {
 
 		if err := ffmpeg.Wait(); err != nil {
 			p.tracker.MarkAsErrored()
-			// The subtitle is incomplete at best.
-			_ = os.Remove(outPath)
+			_ = os.Remove(tmpPath)
 			return util.ErrorFromStrings(
 				fmt.Errorf("failed to extract %s subtitle from %s: %w", stream.Lang, p.inputFile, err),
 				bufErr.String(),
 			)
 		}
 
-		if err := fsutil.SetOwnerAndMode(outPath, config.UID, config.GID, config.FileMode); err != nil {
+		err = fsutil.SetOwnerAndMode(tmpPath, config.UID, config.GID, config.FileMode)
+		if err == nil {
+			err = fsutil.Replace(filepath.Join(config.WD, outputFilenames[i]), tmpPath)
+		}
+		if err != nil {
 			p.tracker.MarkAsErrored()
+			_ = os.Remove(tmpPath)
 			return err
 		}
 
