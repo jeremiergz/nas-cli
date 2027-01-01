@@ -15,9 +15,14 @@ var (
 
 func newSetCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:       "set <key> <value>...",
-		Short:     setDesc,
-		Long:      setDesc + ".",
+		Use:   "set <key> <value>...",
+		Short: setDesc,
+		Long: setDesc + `.
+
+Only folder lists take several values, which replace all the previous ones. An empty value empties them.`,
+		Example: `  nas config set ssh.port 2222
+  nas config set term.refreshinterval 500ms
+  nas config set scp.dest.moviespaths "/mnt/tank/My Movies" /mnt/backup/Movies`,
 		ValidArgs: config.OrderedKeys,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if err := cobra.MinimumNArgs(2)(cmd, args); err != nil {

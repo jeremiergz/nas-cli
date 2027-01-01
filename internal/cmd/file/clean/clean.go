@@ -41,11 +41,19 @@ var (
 
 func New() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "clean <directory>",
+		Use:     "clean [directory]",
 		Aliases: []string{"cln"},
 		Short:   cleanDesc,
-		Long:    cleanDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: cleanDesc + `.
+
+Names of the tracks, tags and attachments are removed, and the languages and forced flags are set consistently.
+Image subtitles (PGS) are also removed, and are listed before asking for a confirmation.
+MKV files are changed in place, without a backup. Other formats are first converted to MKV, keeping the original as
+_<name>.bak unless --delete is set. Nothing is encoded again, so the quality does not change.`,
+		Example: `  nas file clean ~/Downloads
+  nas file clean --dry-run
+  nas file clean --lang-region fre=fr-ca --delete`,
+		Args: cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			for _, command := range []string{cmdutil.CommandMKVMerge, cmdutil.CommandMKVPropEdit} {
 				if _, err := exec.LookPath(command); err != nil {

@@ -25,8 +25,13 @@ func newMovieCmd() *cobra.Command {
 		Use:     "movies [directory]",
 		Aliases: []string{"movie", "mov", "m"},
 		Short:   movieDesc,
-		Long:    movieDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: movieDesc + `.
+
+Movies must be named "<name> (<year>).mkv". Their images are "<name> (<year>).poster.jpg" and
+"<name> (<year>).background.jpg".`,
+		Example: `  nas library upload movies ~/Downloads
+  nas library upload movies --sort-by name --delete`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processMovies(cmd.Context(), cmd.OutOrStdout())
 			if err != nil {

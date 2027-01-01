@@ -44,7 +44,7 @@ var (
 
 func New() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "sync <directory>",
+		Use:     "sync [directory]",
 		Aliases: []string{"sc"},
 		Short:   syncDesc,
 		Long: syncDesc + `.
@@ -57,6 +57,9 @@ By default, they are matched against the English audio, or else the French one. 
 full ones in the same language: those synchronized at the same time, or else those of the video.
 
 The same offset and speed apply to a whole file. If scenes were added or removed, a warning tells where the timing changes.`,
+		Example: `  nas subtitle sync ~/Downloads/Show
+  nas subtitle sync --stream-type sub --stream eng
+  nas subtitle sync --yes --dry-run`,
 		Args: cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			for _, c := range []string{cmdutil.CommandFFmpeg, cmdutil.CommandFFprobe} {

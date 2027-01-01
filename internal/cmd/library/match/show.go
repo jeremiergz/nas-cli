@@ -28,7 +28,9 @@ func newAnimeCmd() *cobra.Command {
 		Aliases: []string{"ani", "a"},
 		Short:   animeDesc,
 		Long:    animeDesc + ".",
-		Args:    cobra.MaximumNArgs(0),
+		Example: `  nas library match animes
+  nas library match animes --yes`,
+		Args: cobra.MaximumNArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return processShows(cmd.Context(), plexmatch.ShowsKindAnime)
 		},
@@ -42,7 +44,9 @@ func newTVShowCmd() *cobra.Command {
 		Aliases: []string{"tv", "t"},
 		Short:   tvShowDesc,
 		Long:    tvShowDesc + ".",
-		Args:    cobra.MaximumNArgs(0),
+		Example: `  nas library match tvshows
+  nas library match tvshows --yes`,
+		Args: cobra.MaximumNArgs(0),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return processShows(cmd.Context(), plexmatch.ShowsKindTVShow)
 		},

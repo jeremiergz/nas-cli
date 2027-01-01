@@ -35,8 +35,12 @@ func newAnimeCmd() *cobra.Command {
 		Use:     "animes [name]",
 		Aliases: []string{"ani", "a"},
 		Short:   animeDesc,
-		Long:    animeDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: animeDesc + `.
+
+If a name is given, only the animes that contain it are listed.`,
+		Example: `  nas library list animes
+  nas library list animes "one piece" --extended`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()
@@ -72,8 +76,12 @@ func newTVShowCmd() *cobra.Command {
 		Use:     "tvshows [name]",
 		Aliases: []string{"tv", "t"},
 		Short:   tvShowDesc,
-		Long:    tvShowDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: tvShowDesc + `.
+
+If a name is given, only the TV shows that contain it are listed.`,
+		Example: `  nas library list tvshows
+  nas library list tvshows office --extended`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()

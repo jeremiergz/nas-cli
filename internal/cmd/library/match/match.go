@@ -19,8 +19,13 @@ func New() *cobra.Command {
 		Use:     "match",
 		Aliases: []string{"mt"},
 		Short:   matchDesc,
-		Long:    matchDesc + ".",
-		Args:    cobra.NoArgs,
+		Long: matchDesc + `.
+
+The IDs that Plex found for a show are saved in a .plexmatch file of its folder, so that it is never matched with another
+one. Shows whose file is already right are left out, and those without usable IDs are skipped with a warning.`,
+		Example: `  nas library match tvshows
+  nas library match animes --yes`,
+		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			err := svc.SFTP.Connect()
 			if err != nil {

@@ -41,8 +41,13 @@ func New() *cobra.Command {
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   listDesc,
-		Long:    listDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: listDesc + `.
+
+Each movie or show is complete when it has all of its images, partial when some are missing, and incomplete when it has
+none of them.`,
+		Example: `  nas library list movies
+  nas library list tvshows --only-partial --extended`,
+		Args: cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			err := svc.SFTP.Connect()
 			if err != nil {

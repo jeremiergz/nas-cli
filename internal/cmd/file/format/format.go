@@ -22,8 +22,12 @@ func New() *cobra.Command {
 		Use:     "format",
 		Aliases: []string{"fmt"},
 		Short:   formatDesc,
-		Long:    formatDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: formatDesc + `.
+
+Files are renamed the way Plex and the other commands expect. Nothing is renamed if a file would be overwritten.`,
+		Example: `  nas file format movies ~/Downloads
+  nas file format shows --dry-run`,
+		Args: cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			selectedDir := "."
 			if len(args) > 0 {

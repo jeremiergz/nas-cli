@@ -28,11 +28,16 @@ var (
 
 func New() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "clean <directory>",
+		Use:     "clean [directory]",
 		Aliases: []string{"cl"},
 		Short:   cleanDesc,
-		Long:    cleanDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: cleanDesc + `.
+
+Descriptions of sounds, speaker names, lyrics marked as music and formatting other than italics are removed from .srt
+files, including those in subdirectories. The original files are kept as _<name>.bak unless --delete is set.`,
+		Example: `  nas subtitle clean ~/Downloads
+  nas subtitle clean --dry-run`,
+		Args: cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			selectedDir := "."
 			if len(args) > 0 {

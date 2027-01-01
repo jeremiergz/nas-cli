@@ -14,9 +14,13 @@ var (
 
 func newGetCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:       "get <key>",
-		Short:     getDesc,
-		Long:      getDesc + ".",
+		Use:   "get <key>",
+		Short: getDesc,
+		Long: getDesc + `.
+
+Folder lists are printed with one folder per line. Secrets are printed in full.`,
+		Example: `  nas config get ssh.port
+  nas config get scp.dest.moviespaths`,
 		ValidArgs: config.OrderedKeys,
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {

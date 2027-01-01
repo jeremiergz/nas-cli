@@ -69,8 +69,13 @@ func New() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "missing",
 		Short: missingDesc,
-		Long:  missingDesc + ".",
-		Args:  cobra.NoArgs,
+		Long: missingDesc + `.
+
+Episodes in Plex are compared with those on TMDB, which requires the tmdb.api.key configuration entry. Specials are
+ignored, and shows that TMDB does not know are skipped with a warning.`,
+		Example: `  nas library missing tvshows
+  nas library missing animes`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, err := selectLibraryKind(cmd.OutOrStdout())
 			if err != nil {

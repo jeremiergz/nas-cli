@@ -22,7 +22,11 @@ func newListCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "list",
 		Short: listDesc,
-		Long:  listDesc + ".",
+		Long: listDesc + `.
+
+The Plex token and the TMDB key are hidden. Use "config get" to print them.`,
+		Example: `  nas config list
+  nas config list --output json`,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			err := cmdutil.OnlyValidOutputs()
 			if err != nil {

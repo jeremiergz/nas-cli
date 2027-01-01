@@ -41,11 +41,19 @@ var (
 
 func New() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "merge <directory>",
+		Use:     "merge [directory]",
 		Aliases: []string{"mrg"},
 		Short:   mergeDesc,
-		Long:    mergeDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: mergeDesc + `.
+
+Subtitles are the <name>.<language>.srt and <name>.<language>.forced.srt files next to a video, where the language is a
+3-letter code. They replace those of the video in the same language, and image subtitles (PGS) are removed.
+
+The result is always an MKV file. The original files are kept as _<name>.bak unless --delete is set.`,
+		Example: `  nas subtitle merge ~/Downloads
+  nas subtitle merge --clean --delete
+  nas subtitle merge --language eng --language fre`,
+		Args: cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			_, err := exec.LookPath(cmdutil.CommandMKVMerge)
 			if err != nil {

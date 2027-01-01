@@ -48,8 +48,17 @@ func New() *cobra.Command {
 		Use:     "upload",
 		Aliases: []string{"up"},
 		Short:   uploadDesc,
-		Long:    uploadDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: uploadDesc + `.
+
+MKV files of a directory are uploaded to the folder whose storage pool is the least used, or to the folder of their show
+if it already exists. They must be named the way "file format" does. An interrupted upload is resumed when running the
+same command again.
+
+Images next to the videos are uploaded too, when they have the same name followed by .poster, .background or, for the
+seasons of a show, .S<number>.`,
+		Example: `  nas library upload movies ~/Downloads
+  nas library upload tvshows --delete`,
+		Args: cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			requiredCommands := []string{
 				cmdutil.CommandExifTool,

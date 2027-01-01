@@ -30,8 +30,13 @@ func newMovieCmd() *cobra.Command {
 		Use:     "movies [name]",
 		Aliases: []string{"mov", "m"},
 		Short:   movieDesc,
-		Long:    movieDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: movieDesc + `.
+
+If a name is given, only the movies that contain it are listed.`,
+		Example: `  nas library list movies
+  nas library list movies alien
+  nas library list movies --only-incomplete`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			out := cmd.OutOrStdout()

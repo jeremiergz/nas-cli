@@ -42,11 +42,18 @@ type mkvEntry struct {
 
 func New() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "extract <directory>",
+		Use:     "extract [directory]",
 		Aliases: []string{"ex"},
 		Short:   extractDesc,
-		Long:    extractDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: extractDesc + `.
+
+Subtitles of MKV files are saved as <name>.<language>.srt, or <name>.<language>.forced.srt for forced ones. A number is
+added when there are several in the same language. Existing files are kept as _<name>.bak.
+
+Those made of images, such as PGS, cannot become text and are skipped.`,
+		Example: `  nas subtitle extract ~/Downloads
+  nas subtitle extract --dry-run`,
+		Args: cobra.MaximumNArgs(1),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			for _, c := range []string{cmdutil.CommandFFmpeg, cmdutil.CommandMKVMerge} {
 				if _, err := exec.LookPath(c); err != nil {

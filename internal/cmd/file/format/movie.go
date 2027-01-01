@@ -21,11 +21,17 @@ var (
 
 func newMovieCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "movies <directory>",
+		Use:     "movies [directory]",
 		Aliases: []string{"movie", "m"},
 		Short:   movieDesc,
-		Long:    movieDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: movieDesc + `.
+
+Movies are renamed to "<name> (<year>).<extension>". The name and the year are guessed, then asked for each movie
+unless --yes is set.`,
+		Example: `  nas file format movies ~/Downloads
+  nas file format movies --dry-run
+  nas file format movies --yes --ext mkv`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			movies, err := media.ParseMovies(config.WD, extensions, false)
 			if err != nil {

@@ -12,10 +12,70 @@ CLI application for managing my NAS.
 
 - [NAS CLI](#nas-cli)
   - [Table of Contents](#table-of-contents)
+  - [Commands](#commands)
+  - [Requirements](#requirements)
+  - [Configuration](#configuration)
   - [Toolchain](#toolchain)
   - [Development tasks](#development-tasks)
   - [Authors](#authors)
   - [License](#license)
+
+## Commands
+
+| Command                | Description                                                                       |
+| ---------------------- | --------------------------------------------------------------------------------- |
+| `nas file format`      | Rename movies to `Name (Year).mkv` and episodes to `Name - S01E01.mkv`            |
+| `nas file clean`       | Convert videos to MKV, normalize their tracks and remove image subtitles          |
+| `nas subtitle extract` | Save the subtitles of MKV files as `.srt` files                                   |
+| `nas subtitle clean`   | Remove sound descriptions, speaker names, lyrics and formatting from `.srt` files |
+| `nas subtitle sync`    | Synchronize `.srt` files with the audio or the subtitles of their video           |
+| `nas subtitle merge`   | Merge `.srt` files into their video, as an MKV file                               |
+| `nas library upload`   | Upload movies, TV shows and animes to the NAS, with their images                  |
+| `nas library list`     | List what is on the NAS, and which images are missing                             |
+| `nas library match`    | Save the IDs that Plex found in `.plexmatch` files                                |
+| `nas library missing`  | List aired episodes that are not in Plex                                          |
+| `nas config`           | Read and change the configuration                                                 |
+| `nas completion`       | Generate completion scripts for Bash and Zsh                                      |
+
+Run any of them with `--help` for details and examples. Those that change files show what they will do and ask for a
+confirmation, unless `--yes` is set. Most of them also have a `--dry-run` flag.
+
+For example, to prepare the episodes of a show and upload them:
+
+```sh
+nas file format shows ~/Downloads
+nas subtitle sync ~/Downloads
+nas subtitle merge --clean ~/Downloads
+nas file clean ~/Downloads
+nas library upload tvshows ~/Downloads
+```
+
+The `subtitle` commands keep the files that they replace next to them, as `_<name>.bak`. `file clean` changes MKV files
+in place, without a backup.
+
+## Requirements
+
+Icons need a [Nerd Font](https://www.nerdfonts.com) in the terminal. Some commands also need other tools:
+
+- [MKVToolNix](https://mkvtoolnix.download) - _`file clean`, `subtitle extract` and `subtitle merge`_
+- [FFmpeg](https://ffmpeg.org) - _`subtitle extract` and `subtitle sync`_
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp) - _`subtitle sync`, to match subtitles against audio_
+- [Rsync](https://rsync.samba.org) and [ExifTool](https://exiftool.org) - _`library upload`_
+
+## Configuration
+
+Entries are saved in `~/.nascliconfig`. Run `nas config list` to see them all. These are the main ones for the `library`
+commands:
+
+```sh
+nas config set nas.fqdn nas.local
+nas config set ssh.user media
+nas config set scp.dest.moviespaths /mnt/tank/Movies "/mnt/backup/Other Movies"
+nas config set scp.dest.tvshowspaths /mnt/tank/Shows
+nas config set plex.api.url https://nas.local:32400
+nas config set plex.api.token <token>
+nas config set tmdb.api.key <key>
+```
 
 ## Toolchain
 

@@ -27,8 +27,13 @@ func newAnimeCmd() *cobra.Command {
 		Use:     "animes [directory]",
 		Aliases: []string{"anime", "ani", "a"},
 		Short:   animeDesc,
-		Long:    animeDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: animeDesc + `.
+
+Episodes must be named "<name> - S<season>E<episode>.mkv". Their images are "<name>.poster.jpg", "<name>.background.jpg"
+and "<name>.S<season>.jpg".`,
+		Example: `  nas library upload animes ~/Downloads
+  nas library upload animes --delete`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processShows(cmd.Context(), cmd.OutOrStdout(), media.KindAnime)
 			if err != nil {
@@ -47,8 +52,13 @@ func newTVShowCmd() *cobra.Command {
 		Use:     "tvshows [directory]",
 		Aliases: []string{"tvshow", "tv", "t"},
 		Short:   tvShowDesc,
-		Long:    tvShowDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: tvShowDesc + `.
+
+Episodes must be named "<name> - S<season>E<episode>.mkv". Their images are "<name>.poster.jpg", "<name>.background.jpg"
+and "<name>.S<season>.jpg".`,
+		Example: `  nas library upload tvshows ~/Downloads
+  nas library upload tvshows --delete`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			err := processShows(cmd.Context(), cmd.OutOrStdout(), media.KindTVShow)
 			if err != nil {

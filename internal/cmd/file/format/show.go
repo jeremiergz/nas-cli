@@ -20,11 +20,16 @@ var (
 
 func newShowCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "shows <directory>",
+		Use:     "shows [directory]",
 		Aliases: []string{"show", "s"},
 		Short:   showDesc,
-		Long:    showDesc + ".",
-		Args:    cobra.MaximumNArgs(1),
+		Long: showDesc + `.
+
+Episodes are renamed to "<name> - S<season>E<episode>.<extension>". The name is guessed, then asked for each show
+unless --yes is set.`,
+		Example: `  nas file format shows ~/Downloads
+  nas file format shows --yes --name "The Office"`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			shows, err := media.ParseShows(config.WD, extensions, false)
 			if err != nil {

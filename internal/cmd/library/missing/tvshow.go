@@ -14,6 +14,7 @@ func newTVShowCmd() *cobra.Command {
 		Aliases: []string{"tvshow", "tv", "t"},
 		Short:   tvShowDesc,
 		Long:    tvShowDesc + ".",
+		Example: `  nas library missing tvshows`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return processMissing(cmd, "tvshows")
