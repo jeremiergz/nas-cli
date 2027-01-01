@@ -79,7 +79,7 @@ func (s *SortBy) Type() string {
 }
 
 func processMovies(ctx context.Context, out io.Writer) error {
-	movies, err := media.ListMovies(config.WD, []string{util.ExtensionMKV}, recursive)
+	movies, err := media.ListMovies(config.WD, []string{util.ExtensionMKV}, false)
 	if err != nil {
 		return err
 	}

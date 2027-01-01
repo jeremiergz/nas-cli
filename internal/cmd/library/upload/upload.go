@@ -35,7 +35,6 @@ var (
 	uploadDesc  = "Upload media files to library"
 	delete      bool
 	maxParallel int
-	recursive   bool
 	yes         bool
 
 	remoteDirWithLowestUsage string
@@ -155,7 +154,6 @@ func New() *cobra.Command {
 
 	cmd.PersistentFlags().BoolVarP(&delete, "delete", "d", false, "remove source files after upload")
 	cmd.PersistentFlags().IntVarP(&maxParallel, "max-parallel", "p", 1, "maximum number of parallel processes. 0 means --max-concurrent-threads")
-	cmd.PersistentFlags().BoolVarP(&recursive, "recursive", "r", false, "find files and folders recursively")
 	cmd.PersistentFlags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 	cmd.AddCommand(newAnimeCmd())
 	cmd.AddCommand(newMovieCmd())
