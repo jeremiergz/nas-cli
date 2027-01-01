@@ -15,7 +15,6 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -27,6 +26,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
 	"github.com/jeremiergz/nas-cli/internal/service/str"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
@@ -258,7 +258,8 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 
 	if !yes {
 		fmt.Fprintln(out)
-		shouldProcess, err := p.Confirm("Process?", true)
+		name := lo.Ternary(kind == media.KindMovie, "movie", "episode")
+		shouldProcess, err := p.Confirm(fmt.Sprintf("Upload %s?", ui.Count(len(uploads), name)), true)
 		if err != nil {
 			return err
 		}
@@ -325,33 +326,24 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 }
 
 func printUploads(out io.Writer, uploadsGroupedByDirName map[string][]*upload, kind media.Kind) {
-	lw := cmdutil.NewListWriter()
+	lw := ui.NewTree()
 	for _, remoteDirName := range slices.Sorted(maps.Keys(uploadsGroupedByDirName)) {
 		uploads := uploadsGroupedByDirName[remoteDirName]
 
-		var rootName string
-		var displayedText string
 		switch kind {
-		case media.KindAnime, media.KindTVShow:
-			rootName = toShortName(remoteDirName, 2)
-			displayedText = fmt.Sprintf("%s (%d episode%s)",
-				rootName,
-				len(uploads),
-				lo.Ternary(len(uploads) > 1, "s", ""),
-			)
+		case media.KindAnime:
+			lw.AppendItem(ui.IconAnime.Title(toShortName(remoteDirName, 2), ui.Count(len(uploads), "episode")))
+		case media.KindTVShow:
+			lw.AppendItem(ui.IconShow.Title(toShortName(remoteDirName, 2), ui.Count(len(uploads), "episode")))
 		case media.KindMovie:
-			rootName = toShortName(remoteDirName, 1)
-			displayedText = rootName
+			lw.AppendItem(ui.IconMovie.Title(toShortName(remoteDirName, 1)))
 		}
 
-		lw.AppendItem(displayedText)
+		files := lo.Map(uploads, func(u *upload, _ int) string { return ui.File(u.File.Basename()) })
+		width := ui.MaxWidth(files)
 		lw.Indent()
-		for _, upload := range uploads {
-			lw.AppendItem(fmt.Sprintf(
-				"%s  ->  %s",
-				pterm.Gray(upload.File.Basename()),
-				upload.Destination),
-			)
+		for _, file := range files {
+			lw.AppendItem(ui.Pad(file, width) + ui.Destination(remoteDirName+"/"))
 		}
 		lw.UnIndent()
 	}

@@ -11,13 +11,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -52,7 +52,7 @@ func newMovieCmd() *cobra.Command {
 			}
 
 			if len(folders) == 0 {
-				pterm.Success.Println("Nothing to list")
+				ui.PrintSuccess("No movie found")
 				return nil
 			}
 
@@ -115,10 +115,10 @@ func processMovies(
 	}
 
 	if flagOnlyComplete || flagOnlyIncomplete || flagOnlyPartial {
-		filterFlags := map[movieState]bool{
-			movieStateComplete:   flagOnlyComplete,
-			movieStateIncomplete: flagOnlyIncomplete,
-			movieStatePartial:    flagOnlyPartial,
+		filterFlags := map[state]bool{
+			stateComplete:   flagOnlyComplete,
+			stateIncomplete: flagOnlyIncomplete,
+			statePartial:    flagOnlyPartial,
 		}
 
 		for folder, movieGroup := range moviesGroupedByFolder {
@@ -139,42 +139,26 @@ func processMovies(
 }
 
 func printMovies(out io.Writer, moviesGroupedByFolder map[string][]*movie) {
-	lw := cmdutil.NewListWriter()
+	lw := ui.NewTree()
 
 	movies := []*movie{}
 
 	for _, folder := range slices.Sorted(maps.Keys(moviesGroupedByFolder)) {
 		movieGroup := moviesGroupedByFolder[folder]
-		filesCount := len(movieGroup)
-		lw.AppendItem(fmt.Sprintf("%s (%d result%s)",
-			filepath.Clean(folder),
-			filesCount,
-			lo.Ternary(filesCount > 1, "s", ""),
-		))
+		lw.AppendItem(ui.IconFolder.Title(filepath.Clean(folder), ui.Count(len(movieGroup), "movie")))
 		movies = append(movies, movieGroup...)
 	}
 
 	sortMovies(movies)
+	nameWidth := ui.MaxWidth(lo.Map(movies, func(m *movie, _ int) string { return m.Name }))
 
 	lw.Indent()
 	for _, movie := range movies {
-		var movieName string
-		switch movie.State {
-		case movieStateComplete:
-			movieName = pterm.Green(movie.Name)
-		case movieStatePartial:
-			movieName = pterm.Magenta(movie.Name)
-		case movieStateIncomplete:
-			movieName = pterm.Red(movie.Name)
-		default:
-			movieName = movie.Name
-		}
-
-		lw.AppendItem(movieName)
+		lw.AppendItem(movie.State.label(movie.Name, nameWidth))
 		if flagExtended {
 			for _, file := range movie.Files {
 				lw.Indent()
-				lw.AppendItem(file)
+				lw.AppendItem(ui.File(file))
 				lw.UnIndent()
 			}
 		}
@@ -183,22 +167,13 @@ func printMovies(out io.Writer, moviesGroupedByFolder map[string][]*movie) {
 	fmt.Fprintln(out, lw.Render())
 }
 
-type movieState int
-
-const (
-	movieStateUnknown    movieState = iota
-	movieStateComplete              // Movie file + "poster.jpg" + "background.jpg".
-	movieStateIncomplete            // Only the movie file is present.
-	movieStatePartial               // Missing either "poster.jpg" or "background.jpg".
-)
-
 type movie struct {
 	readDir func(string) ([]fs.FileInfo, error)
 
 	RemoteDir string
 	Name      string
 	Files     []string
-	State     movieState
+	State     state
 }
 
 func (m *movie) loadFiles(ctx context.Context) error {
@@ -232,11 +207,11 @@ func (m *movie) loadFiles(ctx context.Context) error {
 
 	if hasMovieFile {
 		if hasBackgroundImageFile && hasPosterImageFile {
-			m.State = movieStateComplete
+			m.State = stateComplete
 		} else if hasBackgroundImageFile || hasPosterImageFile {
-			m.State = movieStatePartial
+			m.State = statePartial
 		} else {
-			m.State = movieStateIncomplete
+			m.State = stateIncomplete
 		}
 	}
 

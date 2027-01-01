@@ -20,6 +20,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/plex"
 	"github.com/jeremiergz/nas-cli/internal/service/tmdb"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -155,7 +156,7 @@ func processMissing(cmd *cobra.Command, kind string) error {
 		return fmt.Errorf("could not stop spinner: %w", err)
 	}
 	if missingCount == 0 {
-		pterm.Success.Println("No missing aired episodes found")
+		ui.PrintSuccess("No missing episode")
 		return nil
 	}
 	return renderMissing(cmd.OutOrStdout(), kind, missingShows, missingCount)
@@ -198,12 +199,13 @@ func selectLibraryKind(out io.Writer) (string, error) {
 }
 
 func renderMissing(out io.Writer, kind string, results []showMissing, count int) error {
-	tree := cmdutil.NewListWriter()
-	tree.AppendItem(fmt.Sprintf("%s (%d missing episode%s)", kind, count, plural(count)))
+	tree := ui.NewTree()
+	_, kindName := ui.MediaType(kind)
+	tree.AppendItem(ui.IconLibrary.Title(kindName, ui.Count(count, "missing episode")))
 
 	for _, result := range results {
 		tree.Indent()
-		tree.AppendItem(fmt.Sprintf("%s (%d episode%s)", result.show.name, len(result.episodes), plural(len(result.episodes))))
+		tree.AppendItem(ui.IconShow.Title(result.show.name, ui.Count(len(result.episodes), "episode")))
 
 		seasonNumbers := make([]int, 0)
 		episodesBySeason := make(map[int][]tmdb.Episode)
@@ -219,7 +221,7 @@ func renderMissing(out io.Writer, kind string, results []showMissing, count int)
 			tree.AppendItem(fmt.Sprintf("Season %d", seasonNumber))
 			for _, episode := range episodesBySeason[seasonNumber] {
 				tree.Indent()
-				tree.AppendItem(fmt.Sprintf("S%02dE%02d %s", episode.SeasonNumber, episode.EpisodeNumber, episode.Name))
+				tree.AppendItem(pterm.Red(fmt.Sprintf("S%02dE%02d", episode.SeasonNumber, episode.EpisodeNumber)) + "  " + episode.Name)
 				tree.UnIndent()
 			}
 			tree.UnIndent()
@@ -231,13 +233,6 @@ func renderMissing(out io.Writer, kind string, results []showMissing, count int)
 		return fmt.Errorf("failed to write missing episode tree: %w", err)
 	}
 	return nil
-}
-
-func plural(count int) string {
-	if count == 1 {
-		return ""
-	}
-	return "s"
 }
 
 func missingEpisodes(stored map[int]map[int]struct{}, catalog []tmdb.Episode, now time.Time) ([]tmdb.Episode, error) {

@@ -12,6 +12,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd/library/match/internal/plexmatch"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	"github.com/jeremiergz/nas-cli/internal/service/plex"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -107,7 +108,8 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 			continue
 		}
 
-		shouldMatch, err := p.Confirm(formatShowTextPrompt(remoteShow, remoteShowDetails.Path), true)
+		pterm.Println(formatShow(remoteShow, remoteShowDetails.Path))
+		shouldMatch, err := p.Confirm("Match this show?", true)
 		if err != nil {
 			return err
 		}
@@ -117,34 +119,31 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 			}
 			hasMatchedAny = true
 		}
+		pterm.Println()
 	}
 
 	if !hasMatchedAny {
-		pterm.Success.Println("Nothing to match")
+		ui.PrintSuccess("No show to match")
 	}
 
 	return nil
 }
 
-func formatShowTextPrompt(show *plexmatch.Show, showPath string) string {
-	var result strings.Builder
+func formatShow(show *plexmatch.Show, showPath string) string {
+	const indent = "   "
 
-	fmt.Fprintf(&result, "Match %s %s:\n",
-		pterm.Blue(show.Name),
-		pterm.Gray("["+showPath+"]"),
-	)
+	var result strings.Builder
+	fmt.Fprintln(&result, ui.IconShow.Title(show.Name, showPath))
 
 	if show.Description != "" {
-		fmt.Fprintf(&result, "%s\n",
-			pterm.DefaultParagraph.WithMaxWidth(100).Sprint(pterm.Gray(pterm.Italic.Sprint(show.Description))),
-		)
+		description := pterm.DefaultParagraph.WithMaxWidth(100).Sprint(show.Description)
+		for line := range strings.SplitSeq(strings.TrimSpace(description), "\n") {
+			fmt.Fprintln(&result, indent+pterm.Gray(pterm.Italic.Sprint(line)))
+		}
 	}
 
 	for _, dbID := range show.IDs {
-		fmt.Fprintf(&result, " %s: %s\n",
-			pterm.Underscore.Sprint(dbID.Identifier+"id"),
-			dbID.Value,
-		)
+		fmt.Fprintln(&result, indent+ui.IconLink.Label(strings.ToUpper(dbID.Identifier)+"  "+dbID.Value))
 	}
 
 	return result.String()

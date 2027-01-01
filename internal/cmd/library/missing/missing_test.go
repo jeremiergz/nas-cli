@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pterm/pterm"
+
 	"github.com/jeremiergz/nas-cli/internal/service/tmdb"
 )
 
@@ -49,13 +51,13 @@ func TestRenderMissingBuildsTree(t *testing.T) {
 		t.Fatalf("renderMissing() error = %v", err)
 	}
 	for _, want := range []string{
-		"tvshows (2 missing episodes)",
-		"Example (2 episodes)",
+		"TV shows  2 missing episodes",
+		"Example  2 episodes",
 		"Season 1",
-		"S01E02 Second",
-		"S01E04 Fourth",
+		"S01E02  Second",
+		"S01E04  Fourth",
 	} {
-		if !strings.Contains(output.String(), want) {
+		if !strings.Contains(pterm.RemoveColorFromString(output.String()), want) {
 			t.Errorf("renderMissing() output missing %q:\n%s", want, output.String())
 		}
 	}

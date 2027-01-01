@@ -14,13 +14,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
@@ -57,7 +57,7 @@ func newAnimeCmd() *cobra.Command {
 			}
 
 			if len(folders) == 0 {
-				pterm.Success.Println("Nothing to list")
+				ui.PrintSuccess("No show found")
 				return nil
 			}
 
@@ -99,7 +99,7 @@ func newTVShowCmd() *cobra.Command {
 			}
 
 			if len(folders) == 0 {
-				pterm.Success.Println("Nothing to list")
+				ui.PrintSuccess("No show found")
 				return nil
 			}
 
@@ -162,10 +162,10 @@ func processShows(
 	}
 
 	if flagOnlyComplete || flagOnlyIncomplete || flagOnlyPartial {
-		filterFlags := map[showState]bool{
-			showStateComplete:   flagOnlyComplete,
-			showStateIncomplete: flagOnlyIncomplete,
-			showStatePartial:    flagOnlyPartial,
+		filterFlags := map[state]bool{
+			stateComplete:   flagOnlyComplete,
+			stateIncomplete: flagOnlyIncomplete,
+			statePartial:    flagOnlyPartial,
 		}
 
 		for folder, showGroup := range showsGroupedByFolder {
@@ -186,42 +186,26 @@ func processShows(
 }
 
 func printShows(out io.Writer, showsGroupedByFolder map[string][]*show) {
-	lw := cmdutil.NewListWriter()
+	lw := ui.NewTree()
 
 	shows := []*show{}
 
 	for _, folder := range slices.Sorted(maps.Keys(showsGroupedByFolder)) {
 		showGroup := showsGroupedByFolder[folder]
-		filesCount := len(showGroup)
-		lw.AppendItem(fmt.Sprintf("%s (%d result%s)",
-			filepath.Clean(folder),
-			filesCount,
-			lo.Ternary(filesCount > 1, "s", ""),
-		))
+		lw.AppendItem(ui.IconFolder.Title(filepath.Clean(folder), ui.Count(len(showGroup), "show")))
 		shows = append(shows, showGroup...)
 	}
 
 	sortShows(shows)
+	nameWidth := ui.MaxWidth(lo.Map(shows, func(s *show, _ int) string { return s.Name }))
 
 	lw.Indent()
 	for _, show := range shows {
-		var showName string
-		switch show.State {
-		case showStateComplete:
-			showName = pterm.Green(show.Name)
-		case showStatePartial:
-			showName = pterm.Magenta(show.Name)
-		case showStateIncomplete:
-			showName = pterm.Red(show.Name)
-		default:
-			showName = show.Name
-		}
-
-		lw.AppendItem(showName)
+		lw.AppendItem(show.State.label(show.Name, nameWidth))
 		if flagExtended {
 			for _, file := range show.Files {
 				lw.Indent()
-				lw.AppendItem(file)
+				lw.AppendItem(ui.File(file))
 				lw.UnIndent()
 			}
 			for _, season := range show.Seasons {
@@ -229,10 +213,10 @@ func printShows(out io.Writer, showsGroupedByFolder map[string][]*show) {
 				lw.AppendItem(season.Name)
 				lw.Indent()
 				for _, file := range season.Files {
-					lw.AppendItem(file)
+					lw.AppendItem(ui.File(file))
 				}
 				for _, episode := range season.Episodes {
-					lw.AppendItem(episode)
+					lw.AppendItem(ui.File(episode))
 				}
 				lw.UnIndent()
 				lw.UnIndent()
@@ -243,15 +227,6 @@ func printShows(out io.Writer, showsGroupedByFolder map[string][]*show) {
 	fmt.Fprintln(out, lw.Render())
 }
 
-type showState int
-
-const (
-	showStateUnknown    showState = iota
-	showStateComplete             // Show file + "poster.jpg" + "background.jpg" + "Season<number>.jpg"
-	showStateIncomplete           // Only the show file is present.
-	showStatePartial              // Missing either "poster.jpg", "background.jpg" or "Season<number>.jpg".
-)
-
 type show struct {
 	mu      sync.Mutex
 	readDir func(string) ([]fs.FileInfo, error)
@@ -260,7 +235,7 @@ type show struct {
 	Name      string
 	Seasons   []*season
 	Files     []string
-	State     showState
+	State     state
 }
 
 type season struct {
@@ -356,11 +331,11 @@ func (s *show) loadSeasons(ctx context.Context) error {
 	})
 
 	if hasBackgroundImageFile && hasPosterImageFile && hasAllSeasonPosterImageFiles {
-		s.State = showStateComplete
+		s.State = stateComplete
 	} else if hasBackgroundImageFile || hasPosterImageFile || hasAllSeasonPosterImageFiles {
-		s.State = showStatePartial
+		s.State = statePartial
 	} else {
-		s.State = showStateIncomplete
+		s.State = stateIncomplete
 	}
 
 	return nil

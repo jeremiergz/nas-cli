@@ -1,8 +1,9 @@
 package match
 
 import (
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
+
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 var (
@@ -17,7 +18,7 @@ func newMovieCmd() *cobra.Command {
 		Long:    movieDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			pterm.Info.Println("Media type not yet implemented")
+			ui.PrintInfo("Media type not yet implemented")
 			return nil
 		},
 	}

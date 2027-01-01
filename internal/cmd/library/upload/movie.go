@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
 	"github.com/jeremiergz/nas-cli/internal/media"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 )
 
@@ -85,7 +85,7 @@ func processMovies(ctx context.Context, out io.Writer) error {
 	}
 
 	if len(movies) == 0 {
-		pterm.Success.Println("Nothing to upload")
+		ui.PrintSuccess("No movie to upload")
 		return nil
 	}
 

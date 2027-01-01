@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pterm/pterm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -38,13 +39,13 @@ func createFiles(t *testing.T, dir string, names ...string) {
 func Test_Movie_LoadFiles_Computes_State(t *testing.T) {
 	tests := map[string]struct {
 		files []string
-		want  movieState
+		want  state
 	}{
-		"complete":                {files: []string{"m.mkv", "poster.jpg", "background.jpg"}, want: movieStateComplete},
-		"partial":                 {files: []string{"m.mkv", "poster.jpg"}, want: movieStatePartial},
-		"incomplete":              {files: []string{"m.MKV"}, want: movieStateIncomplete},
-		"file without extension":  {files: []string{"m.mkv", "README"}, want: movieStateIncomplete},
-		"no video, no extensions": {files: []string{"README", "trailing."}, want: movieStateUnknown},
+		"complete":                {files: []string{"m.mkv", "poster.jpg", "background.jpg"}, want: stateComplete},
+		"partial":                 {files: []string{"m.mkv", "poster.jpg"}, want: statePartial},
+		"incomplete":              {files: []string{"m.MKV"}, want: stateIncomplete},
+		"file without extension":  {files: []string{"m.mkv", "README"}, want: stateIncomplete},
+		"no video, no extensions": {files: []string{"README", "trailing."}, want: stateUnknown},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -64,21 +65,21 @@ func Test_Show_LoadSeasons_Computes_State(t *testing.T) {
 	images := []string{"poster.jpg", "background.jpg"}
 	tests := map[string]struct {
 		files []string
-		want  showState
+		want  state
 	}{
 		"complete": {
 			files: append([]string{"Season 0/e.mkv", "Season 0/season-specials-poster.jpg", "Season 1/e.mkv", "Season 1/Season01.jpg"}, images...),
-			want:  showStateComplete,
+			want:  stateComplete,
 		},
 		"poster of another season": {
 			files: append([]string{"Season 1/e.mkv", "Season 1/Season02.jpg"}, images...),
-			want:  showStatePartial,
+			want:  statePartial,
 		},
 		"season image next to seasons": {
 			files: append([]string{"Season01.jpg", "Season 1/e.mkv", "Season 1/Season01.jpg"}, images...),
-			want:  showStateComplete,
+			want:  stateComplete,
 		},
-		"incomplete": {files: []string{"Season 1/e.mkv"}, want: showStateIncomplete},
+		"incomplete": {files: []string{"Season 1/e.mkv"}, want: stateIncomplete},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -94,11 +95,11 @@ func Test_Show_LoadSeasons_Computes_State(t *testing.T) {
 }
 
 func Test_PrintMovies_Sorts_Folders(t *testing.T) {
-	groups := map[string][]*movie{"/c": {}, "/a": {{Name: "Movie"}}, "/b": {}}
+	groups := map[string][]*movie{"/c": {}, "/a": {{Name: "Movie", State: stateComplete}}, "/b": {}}
 	for range 10 {
 		out := new(strings.Builder)
 		printMovies(out, groups)
-		assert.Regexp(t, `(?s)/a \(1 result\).*/b \(0 result\).*/c \(0 result\).*Movie`, out.String())
+		assert.Regexp(t, `(?s)/a  1 movie\n.*/b  0 movies\n.*/c  0 movies\n.*Movie  complete`, pterm.RemoveColorFromString(out.String()))
 	}
 }
 

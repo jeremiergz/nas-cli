@@ -1,10 +1,14 @@
 package upload
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/pterm/pterm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/jeremiergz/nas-cli/internal/media"
 )
 
 const zpoolList = "NAME        SIZE  ALLOC   FREE  CKPOINT  EXPANDSZ   FRAG    CAP  DEDUP    HEALTH  ALTROOT\r\n" +
@@ -57,4 +61,24 @@ func Test_Subcommands_Accept_A_Directory(t *testing.T) {
 		assert.NoError(t, subCmd.ValidateArgs(args), name)
 		assert.Error(t, subCmd.ValidateArgs([]string{"first", "second"}), name)
 	}
+}
+
+type namedFile struct {
+	media.MediaFile
+	name string
+}
+
+func (f namedFile) Basename() string { return f.name }
+
+func Test_PrintUploads_Aligns_Destinations(t *testing.T) {
+	out := new(strings.Builder)
+	printUploads(out, map[string][]*upload{"/tv/Show/Season 1": {
+		{File: namedFile{name: "Show - S01E01.mkv"}},
+		{File: namedFile{name: "Show - S01E100.mkv"}},
+	}}, media.KindTVShow)
+
+	assert.Equal(t, "── \uf26c  Show/Season 1  2 episodes\n"+
+		"   ├─ \uf1c8  Show - S01E01.mkv   →  /tv/Show/Season 1/\n"+
+		"   └─ \uf1c8  Show - S01E100.mkv  →  /tv/Show/Season 1/\n",
+		pterm.RemoveColorFromString(out.String()))
 }

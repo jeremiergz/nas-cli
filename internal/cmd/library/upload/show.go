@@ -6,7 +6,6 @@ import (
 	"io"
 	"path/filepath"
 
-	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
@@ -14,6 +13,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/image"
 	"github.com/jeremiergz/nas-cli/internal/media"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 )
 
@@ -69,7 +69,7 @@ func processShows(ctx context.Context, out io.Writer, kind media.Kind) error {
 	}
 
 	if len(shows) == 0 {
-		pterm.Success.Println("Nothing to upload")
+		ui.PrintSuccess("No episode to upload")
 		return nil
 	}
 
