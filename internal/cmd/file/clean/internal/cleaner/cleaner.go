@@ -182,7 +182,7 @@ func backUp(path string) error {
 }
 
 func (p *process) removePGSTracks(ctx context.Context) (err error) {
-	characteristics, err := p.getCharacteristics(ctx)
+	characteristics, err := identify(ctx, p.file.FilePath())
 	if err != nil {
 		return err
 	}
@@ -271,7 +271,7 @@ func (p *process) removePGSTracks(ctx context.Context) (err error) {
 }
 
 func (p *process) cleanTracks(ctx context.Context) error {
-	characteristics, err := p.getCharacteristics(ctx)
+	characteristics, err := identify(ctx, p.file.FilePath())
 	if err != nil {
 		return err
 	}
@@ -381,13 +381,34 @@ func (p *process) cleanTracks(ctx context.Context) error {
 	return nil
 }
 
-// Retrieves the characteristics of given MKV file.
-func (p *process) getCharacteristics(ctx context.Context) (*mkvmergeIdentificationOutput, error) {
+// PGSSubtitle is a track made of images, which is removed when cleaning.
+type PGSSubtitle struct {
+	Language string
+	Title    string
+}
+
+// PGSSubtitles lists the subtitles of given video that will be removed.
+func PGSSubtitles(ctx context.Context, filePath string) ([]PGSSubtitle, error) {
+	characteristics, err := identify(ctx, filePath)
+	if err != nil {
+		return nil, err
+	}
+	var subtitles []PGSSubtitle
+	for _, track := range characteristics.Tracks {
+		if track.Type == "subtitles" && track.Codec == util.CodecPGS {
+			subtitles = append(subtitles, PGSSubtitle{Language: track.Properties.Language, Title: track.Properties.TrackName})
+		}
+	}
+	return subtitles, nil
+}
+
+// identify retrieves the characteristics of given video.
+func identify(ctx context.Context, filePath string) (*mkvmergeIdentificationOutput, error) {
 	options := []string{
 		"--identification-format",
 		"json",
 		"--identify",
-		p.file.FilePath(),
+		filePath,
 	}
 
 	merge := exec.CommandContext(ctx, cmdutil.CommandMKVMerge, options...)

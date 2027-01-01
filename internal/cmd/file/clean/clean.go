@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/pterm/pterm"
 	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
@@ -46,9 +47,10 @@ func New() *cobra.Command {
 		Long:    cleanDesc + ".",
 		Args:    cobra.MaximumNArgs(1),
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-			_, err := exec.LookPath(cmdutil.CommandMKVPropEdit)
-			if err != nil {
-				return fmt.Errorf("command not found: %s", cmdutil.CommandMKVPropEdit)
+			for _, command := range []string{cmdutil.CommandMKVMerge, cmdutil.CommandMKVPropEdit} {
+				if _, err := exec.LookPath(command); err != nil {
+					return fmt.Errorf("command not found: %s", command)
+				}
 			}
 
 			selectedDir := "."
@@ -56,7 +58,7 @@ func New() *cobra.Command {
 				selectedDir = args[0]
 			}
 
-			err = fsutil.InitializeWorkingDir(selectedDir)
+			err := fsutil.InitializeWorkingDir(selectedDir)
 			if err != nil {
 				return err
 			}
@@ -97,7 +99,11 @@ func New() *cobra.Command {
 				return nil
 			}
 
-			media.PrintFiles(out, config.WD, files)
+			subtitles, err := listPGSSubtitles(cmd.Context(), files)
+			if err != nil {
+				return err
+			}
+			printFiles(out, files, subtitles)
 			if dryRun {
 				return nil
 			}
@@ -111,7 +117,11 @@ func New() *cobra.Command {
 
 			fmt.Fprintln(out)
 
-			shouldProcess, err := p.Confirm(fmt.Sprintf("Clean %s?", ui.Count(len(files), "video")), true)
+			question := "Clean " + ui.Count(len(files), "video")
+			if count := len(lo.Flatten(subtitles)); count > 0 {
+				question += " and remove " + ui.Count(count, "PGS subtitle")
+			}
+			shouldProcess, err := p.Confirm(question+"?", true)
 			if err != nil {
 				return err
 			}
@@ -138,6 +148,44 @@ func New() *cobra.Command {
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 
 	return cmd
+}
+
+// listPGSSubtitles returns the subtitles that will be removed from each video.
+func listPGSSubtitles(ctx context.Context, files []*media.File) ([][]cleaner.PGSSubtitle, error) {
+	spinner, err := cmdutil.StartSpinner("Reading videos...")
+	if err != nil {
+		return nil, fmt.Errorf("could not start spinner: %w", err)
+	}
+	defer func() { _ = spinner.Stop() }()
+
+	subtitles := make([][]cleaner.PGSSubtitle, len(files))
+	eg := cmdutil.NewGroup(runtime.NumCPU())
+	for i, file := range files {
+		eg.Go(func() error {
+			// A video that cannot be read fails on its own when cleaning it.
+			subtitles[i], _ = cleaner.PGSSubtitles(ctx, file.FilePath())
+			return ctx.Err()
+		})
+	}
+	return subtitles, eg.Wait()
+}
+
+// Prints given videos and the subtitles to remove as a tree.
+func printFiles(out io.Writer, files []*media.File, subtitles [][]cleaner.PGSSubtitle) {
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(config.WD, ui.Count(len(files), "video")))
+
+	lw.Indent()
+	for i, file := range files {
+		lw.AppendItem(ui.File(file.Basename()))
+		lw.Indent()
+		for _, subtitle := range subtitles[i] {
+			lw.AppendItem(ui.IconWarning.Label(ui.Flag(subtitle.Language) + " " + pterm.Yellow("PGS subtitle to remove") +
+				"  " + ui.Details(subtitle.Title)))
+		}
+		lw.UnIndent()
+	}
+	fmt.Fprintln(out, lw.Render())
 }
 
 // Merges show language tracks into one video file.

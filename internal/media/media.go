@@ -3,7 +3,6 @@ package media
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,7 +10,6 @@ import (
 	"uuid"
 
 	"github.com/jeremiergz/nas-cli/internal/image"
-	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util"
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
@@ -282,17 +280,4 @@ func (l imageLister) baseImages(dir, referenceName string) (imageFiles []*image.
 	}
 
 	return imageFiles, nil
-}
-
-// Prints given videos as a tree.
-func PrintFiles(out io.Writer, wd string, files []*File) {
-	lw := ui.NewTree()
-	lw.AppendItem(ui.IconFolder.Title(wd, ui.Count(len(files), "video")))
-
-	lw.Indent()
-	for _, f := range files {
-		lw.AppendItem(ui.File(f.Basename()))
-	}
-
-	fmt.Fprintln(out, lw.Render())
 }
