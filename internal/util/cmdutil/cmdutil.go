@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jedib0t/go-pretty/v6/list"
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/pterm/pterm"
 	"github.com/spf13/cobra"
@@ -28,16 +27,6 @@ const (
 	CommandMKVPropEdit string = "mkvpropedit"
 	CommandParakeet    string = "parakeet-cli"
 	CommandRsync       string = "rsync"
-)
-
-// Symbols shown in front of messages and progress lines.
-//
-// These icons all have the same width, but are only displayed by terminals using a Nerd Font.
-const (
-	SymbolError   = "\uf057" // nf-fa-times_circle
-	SymbolInfo    = "\uf05a" // nf-fa-info_circle
-	SymbolSuccess = "\uf058" // nf-fa-check_circle
-	SymbolWarning = "\uf06a" // nf-fa-exclamation_circle
 )
 
 var (
@@ -66,13 +55,6 @@ func AddOutputFlag(cmd *cobra.Command) {
 	_ = cmd.RegisterFlagCompletionFunc("output", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return OutputFormats, cobra.ShellCompDirectiveDefault
 	})
-}
-
-func NewListWriter() list.Writer {
-	lw := list.NewWriter()
-	lw.SetStyle(list.StyleConnectedLight)
-	return lw
-
 }
 
 func newProgressWriter(out io.Writer, expectedLength int) progress.Writer {

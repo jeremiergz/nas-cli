@@ -17,6 +17,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/cmd/subtitle"
 	"github.com/jeremiergz/nas-cli/internal/cmd/version"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
@@ -28,18 +29,6 @@ func run() int {
 	defer cmdutil.ExitOnPanic()
 
 	pterm.DefaultInteractiveTextInput.TextStyle = pterm.NewStyle()
-
-	pterm.Error.Prefix = pterm.Prefix{Text: " " + cmdutil.SymbolError, Style: pterm.NewStyle(pterm.FgRed)}
-	pterm.Error.MessageStyle = pterm.NewStyle()
-
-	pterm.Info.Prefix = pterm.Prefix{Text: " " + cmdutil.SymbolInfo, Style: pterm.NewStyle(pterm.FgYellow)}
-	pterm.Info.MessageStyle = pterm.NewStyle()
-
-	pterm.Success.Prefix = pterm.Prefix{Text: " " + cmdutil.SymbolSuccess, Style: pterm.NewStyle(pterm.FgGreen)}
-	pterm.Success.MessageStyle = pterm.NewStyle()
-
-	pterm.Warning.Prefix = pterm.Prefix{Text: " " + cmdutil.SymbolWarning, Style: pterm.NewStyle(pterm.FgYellow)}
-	pterm.Warning.MessageStyle = pterm.NewStyle()
 
 	pterm.DefaultSpinner.RemoveWhenDone = true
 	pterm.DefaultSpinner.Style = pterm.NewStyle(pterm.FgBlue)
@@ -54,7 +43,8 @@ func run() int {
 	pterm.DefaultInteractiveSelect.TextStyle = pterm.NewStyle()
 
 	rootCmd := cmd.New()
-	rootCmd.SetErrPrefix(pterm.Error.GetFormattedPrefix())
+	// Another space is added before the error.
+	rootCmd.SetErrPrefix(ui.IconError.String() + " ")
 	rootCmd.AddCommand(completion.New())
 	rootCmd.AddCommand(config.New())
 	rootCmd.AddCommand(file.New())
