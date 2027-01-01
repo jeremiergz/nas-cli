@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"sync"
 	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"golang.org/x/sync/errgroup"
+
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 // Used when neither the command nor --max-concurrent-threads sets a limit.
@@ -90,6 +93,10 @@ func RunWithProgress(
 	queue func(eg *Group, pw progress.Writer),
 ) error {
 	pw := newProgressWriter(out, trackersCount)
+	if !ui.IsTerminal(out) {
+		// Lines cannot be redrawn there, so they are only printed at the end.
+		pw.SetUpdateFrequency(math.MaxInt64)
+	}
 	rendered := make(chan struct{})
 	go func() {
 		defer close(rendered)

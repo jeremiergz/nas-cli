@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -94,6 +95,10 @@ func RefreshInterval() time.Duration {
 func StartSpinner(text string) (*pterm.SpinnerPrinter, error) {
 	spinner := pterm.DefaultSpinner
 	spinner.Delay = RefreshInterval()
+	// Spinners are printed there, which still shows them when only the output is redirected.
+	if !ui.IsTerminal(os.Stderr) {
+		spinner.Writer = io.Discard
+	}
 
 	return spinner.Start(text)
 }

@@ -28,6 +28,11 @@ func main() {
 func run() int {
 	defer cmdutil.ExitOnPanic()
 
+	// Before anything gets a color.
+	if !ui.IsTerminal(os.Stdout) {
+		pterm.DisableColor()
+	}
+
 	pterm.DefaultInteractiveTextInput.TextStyle = pterm.NewStyle()
 
 	pterm.DefaultSpinner.RemoveWhenDone = true
@@ -45,6 +50,9 @@ func run() int {
 	rootCmd := cmd.New()
 	// Another space is added before the error.
 	rootCmd.SetErrPrefix(ui.IconError.String() + " ")
+	if !ui.IsTerminal(os.Stderr) {
+		rootCmd.SetErrPrefix(pterm.RemoveColorFromString(rootCmd.ErrPrefix()))
+	}
 	rootCmd.AddCommand(completion.New())
 	rootCmd.AddCommand(config.New())
 	rootCmd.AddCommand(file.New())

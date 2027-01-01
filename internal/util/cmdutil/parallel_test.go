@@ -2,11 +2,18 @@ package cmdutil
 
 import (
 	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
+	"github.com/jedib0t/go-pretty/v6/text"
+	"github.com/spf13/viper"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/jeremiergz/nas-cli/internal/config"
 )
 
 func Test_ParallelLimit(t *testing.T) {
@@ -88,6 +95,25 @@ func Test_Group_Returns_All_Errors_Of_Independent_Tasks(t *testing.T) {
 	assert.ErrorIs(t, err, first)
 	assert.ErrorIs(t, err, second)
 	assert.NoError(t, NewGroup(0).Wait())
+}
+
+func Test_RunWithProgress_Prints_Redirected_Lines_Once(t *testing.T) {
+	viper.Set(config.KeyTermRefreshInterval, time.Millisecond)
+	t.Cleanup(viper.Reset)
+	out := &SyncBuffer{}
+
+	require.NoError(t, RunWithProgress(out, 1, 1, func(eg *Group, pw progress.Writer) {
+		tracker := &progress.Tracker{Message: "task", Total: 100}
+		pw.AppendTracker(tracker)
+		eg.Go(func() error {
+			time.Sleep(20 * time.Millisecond)
+			tracker.MarkAsDone()
+			return nil
+		})
+	}))
+
+	assert.Equal(t, 1, strings.Count(out.String(), "task"))
+	assert.NotContains(t, out.String(), text.EraseLine.Sprint())
 }
 
 func Test_RunWithProgress_Returns_Without_Tasks(t *testing.T) {
