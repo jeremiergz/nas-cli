@@ -228,7 +228,7 @@ func Files(wd string, extensions []string, recursive bool) ([]*File, error) {
 // isImageFileName reports whether the file name has a supported image extension.
 func isImageFileName(name string) bool {
 	extension := strings.ToLower(strings.TrimPrefix(filepath.Ext(name), "."))
-	return slices.Contains(image.ValidExtensions, extension)
+	return slices.Contains(util.AcceptedImageExtensions, extension)
 }
 
 // imageLister lists image files, reading each directory only once.

@@ -21,6 +21,9 @@ const (
 )
 
 var (
+	// List of accepted image extensions.
+	AcceptedImageExtensions = []string{"jpg", "jpeg", "png", "webp"}
+
 	// List of accepted video extensions.
 	AcceptedVideoExtensions = []string{ExtensionAVI, ExtensionMKV, ExtensionMP4}
 
