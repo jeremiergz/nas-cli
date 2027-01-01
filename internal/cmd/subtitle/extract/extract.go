@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
@@ -35,7 +36,8 @@ var (
 type mkvEntry struct {
 	file     string
 	streams  []extractor.SubtitleStream
-	duration int64 // Nanoseconds, from mkvmerge container properties.
+	skipped  []extractor.SubtitleStream // Made of images, which cannot become text.
+	duration int64                      // Nanoseconds, from mkvmerge container properties.
 }
 
 func New() *cobra.Command {
@@ -85,7 +87,7 @@ func New() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if len(entry.streams) > 0 {
+				if len(entry.streams)+len(entry.skipped) > 0 {
 					entries = append(entries, entry)
 				}
 			}
@@ -96,7 +98,8 @@ func New() *cobra.Command {
 			}
 
 			displayList(out, config.WD, entries)
-			if dryRun {
+			entries = slices.DeleteFunc(entries, func(e mkvEntry) bool { return len(e.streams) == 0 })
+			if dryRun || len(entries) == 0 {
 				return nil
 			}
 
@@ -157,6 +160,10 @@ func displayList(out io.Writer, wd string, entries []mkvEntry) {
 				lw.UnIndent()
 			}
 		}
+		for _, s := range e.skipped {
+			lw.AppendItem(ui.IconWarning.Label(ui.Flag(s.Lang) + " " + pterm.Yellow("skipped, made of images") +
+				ui.Origin(ui.IconSubtitle.Label(describeStream(s)))))
+		}
 		lw.UnIndent()
 	}
 	fmt.Fprintln(out, lw.Render())
@@ -215,11 +222,15 @@ type mkvTrack struct {
 }
 
 type mkvTrackProperties struct {
+	CodecID     string `json:"codec_id,omitempty"`
 	Encoding    string `json:"encoding,omitempty"`
 	ForcedTrack bool   `json:"forced_track"`
 	Language    string `json:"language,omitempty"`
 	TrackName   string `json:"track_name,omitempty"`
 }
+
+// Codec IDs of the subtitles made of images: Blu-ray, DVD and TV.
+var imageCodecIDs = []string{"S_HDMV/PGS", "S_VOBSUB", "S_DVBSUB"}
 
 // probeSubtitles returns all subtitle streams (including forced) found in the given file of the working directory,
 // along with its duration (0 if unavailable).
@@ -267,7 +278,11 @@ func probeSubtitles(ctx context.Context, file string) (mkvEntry, error) {
 			SubtitleIndex: subtitleIndex,
 			Title:         track.Properties.TrackName,
 		}
-		entry.streams = append(entry.streams, stream)
+		if slices.Contains(imageCodecIDs, track.Properties.CodecID) {
+			entry.skipped = append(entry.skipped, stream)
+		} else {
+			entry.streams = append(entry.streams, stream)
+		}
 		subtitleIndex++
 	}
 
