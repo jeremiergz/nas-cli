@@ -17,6 +17,8 @@ const (
 	partSeparator = "\x1f"
 	// Before each detail added to the message.
 	detailSeparator = "\x1e"
+	// Before the detail that is only shown while the task is running.
+	liveSeparator = "\x1d"
 )
 
 const (
@@ -76,6 +78,10 @@ func formatLine(line string, width int) string {
 	message, status, elapsed := parts[0], parts[1], strings.Trim(parts[2], " []")
 	if strings.HasSuffix(status, "%") || status == "" {
 		name, _, _ := strings.Cut(message, detailSeparator)
+		name, live, _ := strings.Cut(name, liveSeparator)
+		if live != "" {
+			elapsed = ui.Pad(elapsed, elapsedWidth) + "  " + live
+		}
 		return erasing + formatRunning(name, status, elapsed, width)
 	}
 	return erasing + formatFinished(message, status, elapsed, width)
@@ -100,7 +106,8 @@ func formatFinished(message, status, elapsed string, width int) string {
 	rowWidth := width - indentWidth
 
 	parts := strings.Split(message, detailSeparator)
-	name, details := parts[0], parts[1:]
+	name, _, _ := strings.Cut(parts[0], liveSeparator)
+	details := parts[1:]
 	row := name + "  " + pterm.Gray(elapsed)
 	if ui.Width(row) > rowWidth {
 		row = strings.TrimRight(name, " ") + "  " + pterm.Gray(elapsed)

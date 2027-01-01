@@ -46,6 +46,13 @@ func MKVToolNixWarnings(ctx context.Context, err error, output *SyncBuffer) ([]s
 	return warnings, nil
 }
 
+// SetTrackerLiveDetail shows a detail after the elapsed time of given tracker, until it is done. It replaces the previous
+// one.
+func SetTrackerLiveDetail(tracker *progress.Tracker, detail string) {
+	name, _, _ := strings.Cut(tracker.Message, liveSeparator)
+	tracker.UpdateMessage(name + liveSeparator + detail)
+}
+
 // AddTrackerDetail shows a detail after the elapsed time of given tracker, once it is done.
 func AddTrackerDetail(tracker *progress.Tracker, detail string) {
 	tracker.UpdateMessage(tracker.Message + detailSeparator + detail)

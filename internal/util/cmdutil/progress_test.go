@@ -105,6 +105,23 @@ func Test_Progress_Shortens_Running_Tasks(t *testing.T) {
 	assert.Equal(t, "45%  The Extrao…res - S01E02.eng.srt  0s", rendered)
 }
 
+func Test_Progress_Shows_Live_Details_While_Running(t *testing.T) {
+	update := func(tracker *progress.Tracker) {
+		tracker.SetValue(45)
+		SetTrackerLiveDetail(tracker, "1.5MB/s")
+		SetTrackerLiveDetail(tracker, "8.99MB/s")
+	}
+	assert.Equal(t, "45%  "+testName+"  0s     8.99MB/s", renderProgress(t, 100, update))
+	assert.Equal(t, "45%  The Ex…E02.eng.srt  0s     8.99MB/s", renderProgress(t, 40, update))
+
+	done := renderProgress(t, 100, func(tracker *progress.Tracker) {
+		update(tracker)
+		AddTrackerDetail(tracker, "detail")
+		tracker.MarkAsDone()
+	})
+	assert.Equal(t, successIcon+"    "+testName+"  0s     detail", done)
+}
+
 func Test_FormatLine_Aligns_Details(t *testing.T) {
 	message := "movie.mkv " + detailSeparator + "first" + detailSeparator + "second"
 	done := ui.IconSuccess.String()

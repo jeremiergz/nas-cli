@@ -94,8 +94,9 @@ func (p *process) Run(ctx context.Context) error {
 
 	cmdutil.WatchProgress(p.tracker, bufOut, func(output string) {
 		// Keep the progress under 99 because the last 1% is for changing permissions.
-		if progress, err := getRsyncProgress(output); err == nil && progress > 1 && progress <= 99 {
+		if progress, speed, err := getRsyncProgress(output); err == nil && progress > 1 && progress <= 99 {
 			p.tracker.SetValue(int64(progress))
+			cmdutil.SetTrackerLiveDetail(p.tracker, speed)
 		}
 	})
 
@@ -253,28 +254,20 @@ func (p *process) SetTracker(tracker *progress.Tracker) svc.Runnable {
 	return p
 }
 
-var rsyncProgressRegexp = regexp.MustCompile(`(?m)(?:\s+)(?P<Percentage>\d+)(?:%)(?:\s+)`)
+// Matches the progress of a file, such as "9,437,184  45%    8.99MB/s    0:00:01".
+var rsyncProgressRegexp = regexp.MustCompile(`\s(\d+)%\s+(\S+/s)\s`)
 
-func getRsyncProgress(str string) (percentage int, err error) {
-	allProgressMatches := rsyncProgressRegexp.FindAllStringSubmatch(str, -1)
-	if len(allProgressMatches) == 0 {
-		return 0, fmt.Errorf("could not find progress percentage")
+// getRsyncProgress returns the last percentage and speed found in the output of Rsync.
+func getRsyncProgress(output string) (percentage int, speed string, err error) {
+	matches := rsyncProgressRegexp.FindAllStringSubmatch(output, -1)
+	if len(matches) == 0 {
+		return 0, "", fmt.Errorf("could not find progress")
 	}
+	last := matches[len(matches)-1]
 
-	progressMatches := allProgressMatches[len(allProgressMatches)-1]
-
-	if len(progressMatches) != 2 {
-		return 0, fmt.Errorf("could not find progress percentage")
-	}
-
-	percentageIndex := rsyncProgressRegexp.SubexpIndex("Percentage")
-	if percentageIndex == -1 {
-		return 0, fmt.Errorf("could not determine progress percentage")
-	}
-	percentage, err = strconv.Atoi(progressMatches[percentageIndex])
+	percentage, err = strconv.Atoi(last[1])
 	if err != nil {
-		return 0, fmt.Errorf("could not parse progress percentage: %w", err)
+		return 0, "", fmt.Errorf("could not parse progress percentage: %w", err)
 	}
-
-	return percentage, nil
+	return percentage, last[2], nil
 }
