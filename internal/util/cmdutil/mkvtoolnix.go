@@ -3,7 +3,6 @@ package cmdutil
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/pterm/pterm"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 const (
@@ -46,11 +46,12 @@ func MKVToolNixWarnings(ctx context.Context, err error, output *SyncBuffer) ([]s
 	return warnings, nil
 }
 
-// AddTrackerNotice shows a notice after the message of given tracker.
+// AddTrackerDetail shows a detail after the elapsed time of given tracker, once it is done.
+func AddTrackerDetail(tracker *progress.Tracker, detail string) {
+	tracker.UpdateMessage(tracker.Message + detailSeparator + detail)
+}
+
+// AddTrackerNotice adds a detail shown as a warning.
 func AddTrackerNotice(tracker *progress.Tracker, notice string) {
-	tracker.UpdateMessage(fmt.Sprintf("%s %s %s",
-		strings.TrimRight(tracker.Message, " "),
-		pterm.Yellow(SymbolWarning),
-		notice,
-	))
+	AddTrackerDetail(tracker, ui.IconWarning.Label(pterm.Yellow(notice)))
 }

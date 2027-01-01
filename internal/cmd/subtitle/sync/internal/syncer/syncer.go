@@ -72,7 +72,7 @@ func (p *process) Run(ctx context.Context) error {
 		return fmt.Errorf("failed to synchronize %s: %w", p.subtitle, err)
 	}
 
-	p.tracker.UpdateMessage(fmt.Sprintf("%s %s ", p.tracker.Message, describe(r.alignment, r.isChanged)))
+	cmdutil.AddTrackerDetail(p.tracker, describe(r.alignment, r.isChanged))
 	if len(r.cuts) > 0 {
 		cmdutil.AddTrackerNotice(p.tracker, describeCuts(r.cuts))
 	}
@@ -155,7 +155,7 @@ func describe(alignment aligner.Alignment, isChanged bool) string {
 	if alignment.Matches == 0 || alignment.Confidence < 3*aligner.MinConfidence {
 		style = pterm.Yellow
 	}
-	return fmt.Sprintf("%s %s", description, style(fmt.Sprintf("(%d matches)", alignment.Matches)))
+	return fmt.Sprintf("%s  %s", description, style(fmt.Sprintf("%d matches", alignment.Matches)))
 }
 
 // describeCuts only gives the first ones, to fit on a line.

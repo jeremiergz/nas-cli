@@ -3,7 +3,7 @@ package cmdutil
 import (
 	"fmt"
 	"io"
-	"os"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,6 +17,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 const (
@@ -76,28 +77,24 @@ func NewListWriter() list.Writer {
 
 func newProgressWriter(out io.Writer, expectedLength int) progress.Writer {
 	pw := progress.NewWriter()
-	pw.SetOutputWriter(out)
 	pw.SetNumTrackersExpected(expectedLength)
 	pw.SetSortBy(progress.SortByNone)
 	pw.SetTrackerPosition(progress.PositionRight)
 	pw.SetUpdateFrequency(RefreshInterval())
 	pw.Style().Colors = progress.StyleColorsDefault
-	pw.Style().Options.PercentFormat = "%3.0f%%"
 	pw.Style().Options.TimeDonePrecision = time.Second
 	pw.Style().Options.TimeInProgressPrecision = time.Second
 	pw.Style().Options.TimeOverallPrecision = time.Second
 	pw.Style().Visibility.Tracker = false
 	pw.Style().Visibility.Value = false
-	pw.Style().Options.DoneString = fmt.Sprintf("  %s ", pterm.Green(SymbolSuccess))
-	pw.Style().Options.ErrorString = fmt.Sprintf("  %s ", pterm.Red(SymbolError))
-	pw.Style().Options.PercentIndeterminate = "   "
-	pw.Style().Options.Separator = ""
 	pw.Style().Chars.BoxLeft = ""
 	pw.Style().Chars.BoxRight = ""
 
-	if _, _, err := pterm.GetTerminalSize(); err == nil && out == os.Stdout {
-		fitProgress(pw, out, pterm.GetTerminalWidth)
+	width := func() int { return math.MaxInt }
+	if ui.IsTerminal(out) {
+		width = pterm.GetTerminalWidth
 	}
+	formatProgress(pw, out, width)
 
 	return pw
 }

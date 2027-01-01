@@ -189,13 +189,13 @@ func Test_Describe_Highlights_Weak_Results(t *testing.T) {
 		alignment aligner.Alignment
 		want      string
 	}{
-		"reliable":             {aligner.Alignment{Ratio: 1, Matches: 5, Confidence: high}, pterm.Green("(5 matches)")},
-		"low confidence":       {aligner.Alignment{Ratio: 1, Matches: 5, Confidence: low}, pterm.Yellow("(5 matches)")},
-		"without common words": {aligner.Alignment{Ratio: 1, Confidence: high}, pterm.Yellow("(0 matches)")},
+		"reliable":             {aligner.Alignment{Ratio: 1, Matches: 5, Confidence: high}, pterm.Green("5 matches")},
+		"low confidence":       {aligner.Alignment{Ratio: 1, Matches: 5, Confidence: low}, pterm.Yellow("5 matches")},
+		"without common words": {aligner.Alignment{Ratio: 1, Confidence: high}, pterm.Yellow("0 matches")},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, "already in sync "+tt.want, describe(tt.alignment, false))
+			assert.Equal(t, "already in sync  "+tt.want, describe(tt.alignment, false))
 		})
 	}
 }

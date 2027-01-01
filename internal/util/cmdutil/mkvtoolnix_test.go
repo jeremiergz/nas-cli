@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
+	"github.com/jeremiergz/nas-cli/internal/ui"
 )
 
 func Test_MKVToolNixWarnings(t *testing.T) {
@@ -48,11 +49,15 @@ func Test_MKVToolNixWarnings(t *testing.T) {
 }
 
 func Test_AddTrackerNotice(t *testing.T) {
+	// The name stays padded, as notices are shown after the elapsed time.
 	tracker := &progress.Tracker{Message: "movie.mkv    "}
 
 	AddTrackerNotice(tracker, "first")
 	AddTrackerNotice(tracker, "second")
 
-	symbol := pterm.Yellow(SymbolWarning)
-	assert.Equal(t, "movie.mkv "+symbol+" first "+symbol+" second", tracker.Message)
+	assert.Equal(t,
+		"movie.mkv    "+
+			detailSeparator+ui.IconWarning.Label(pterm.Yellow("first"))+
+			detailSeparator+ui.IconWarning.Label(pterm.Yellow("second")),
+		tracker.Message)
 }
