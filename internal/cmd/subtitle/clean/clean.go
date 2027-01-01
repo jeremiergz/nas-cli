@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 	"runtime"
+	"slices"
 
 	"github.com/jedib0t/go-pretty/v6/progress"
 	"github.com/spf13/cobra"
@@ -34,7 +35,8 @@ func New() *cobra.Command {
 		Long: cleanDesc + `.
 
 Descriptions of sounds, speaker names, lyrics marked as music and formatting other than italics are removed from .srt
-files, including those in subdirectories. The original files are kept as _<name>.bak unless --delete is set.`,
+files, including those in subdirectories. What was removed from each file is shown at the end. The original files are
+kept as _<name>.bak unless --delete is set.`,
 		Example: `  nas subtitle clean ~/Downloads
   nas subtitle clean --dry-run`,
 		Args: cobra.MaximumNArgs(1),
@@ -120,13 +122,19 @@ func PrintSubtitles(w io.Writer, files []string) {
 	fmt.Fprintln(w, lw.Render())
 }
 
-// Cleans subtitle files by applying the following transformations:
-//   - Merge duplicate timestamps
+// result is what was done to a file.
+type result struct {
+	file   string
+	report cleaner.Report
+}
+
+// process cleans subtitle files, and prints a report about those that did not fail.
 func process(ctx context.Context, w io.Writer, subtitleFiles []string, keepOriginal bool) error {
 	padder := str.NewPadder(subtitleFiles)
+	results := make([]*result, len(subtitleFiles))
 
 	err := cmdutil.RunWithProgress(w, len(subtitleFiles), runtime.NumCPU(), func(eg *cmdutil.Group, pw progress.Writer) {
-		for _, subtitleFile := range subtitleFiles {
+		for i, subtitleFile := range subtitleFiles {
 			eg.Go(func() error {
 				subtitleFilePath := filepath.Join(config.WD, subtitleFile)
 				paddingLength := padder.PaddingLength(subtitleFile, 1)
@@ -137,16 +145,84 @@ func process(ctx context.Context, w io.Writer, subtitleFiles []string, keepOrigi
 				}
 				pw.AppendTracker(tracker)
 
-				c := cleaner.New(subtitleFilePath, keepOriginal).
-					SetOutput(w).
-					SetTracker(tracker)
-				return c.Run(ctx)
+				c := cleaner.New(subtitleFilePath, keepOriginal)
+				c.SetOutput(w).SetTracker(tracker)
+				if err := c.Run(ctx); err != nil {
+					return fmt.Errorf("%s: %w", subtitleFile, err)
+				}
+				results[i] = &result{file: subtitleFile, report: c.Report()}
+				return nil
 			})
 		}
 	})
+
+	results = slices.DeleteFunc(results, func(r *result) bool { return r == nil })
+	if len(results) > 0 {
+		fmt.Fprintln(w)
+		printResults(w, results)
+	}
+
 	if err != nil {
 		return fmt.Errorf("failed to clean subtitle files: %w", err)
 	}
 
 	return nil
+}
+
+// printResults prints what was done to each file as a tree.
+func printResults(w io.Writer, results []*result) {
+	lw := ui.NewTree()
+	lw.AppendItem(ui.IconFolder.Title(config.WD, ui.Count(len(results), "subtitle")+" cleaned"))
+
+	lw.Indent()
+	for _, r := range results {
+		lw.AppendItem(ui.SubtitleFile(r.file) + "  " + ui.Details(changes(r.report)...))
+		if found := findings(r.report); len(found) > 0 {
+			lw.Indent()
+			lw.AppendItem(ui.Details(found...))
+			lw.UnIndent()
+		}
+	}
+
+	fmt.Fprintln(w, lw.Render())
+}
+
+// changes tells how many cues are different.
+func changes(r cleaner.Report) []string {
+	details := []string{ui.Count(r.Cues, "cue")}
+	if !r.Changed() {
+		return append(details, "already clean")
+	}
+	for _, change := range []struct {
+		count int
+		name  string
+	}{
+		{r.Removed(), "removed"},
+		{r.Merged, "merged"},
+		{r.Edited, "edited"},
+	} {
+		if change.count > 0 {
+			details = append(details, fmt.Sprintf("%d %s", change.count, change.name))
+		}
+	}
+	return details
+}
+
+// findings tells what was removed from cues.
+func findings(r cleaner.Report) []string {
+	var details []string
+	for _, finding := range []struct {
+		count int
+		name  string
+	}{
+		{r.Descriptions, "sound description"},
+		{r.Speakers, "speaker name"},
+		{r.Lyrics, "lyric"},
+		{r.Tags, "formatting tag"},
+	} {
+		if finding.count > 0 {
+			details = append(details, ui.Count(finding.count, finding.name))
+		}
+	}
+	return details
 }
