@@ -76,6 +76,12 @@ func New() *cobra.Command {
 				return nil
 			}
 
+			files = slices.DeleteFunc(files, func(f *media.File) bool { return len(selectedSubtitles(f)) == 0 })
+			if len(files) == 0 {
+				ui.PrintSuccess("No subtitle to merge")
+				return nil
+			}
+
 			print(out, files)
 			if dryRun {
 				return nil

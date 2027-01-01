@@ -60,11 +60,6 @@ func (p *process) Run(ctx context.Context) error {
 
 	p.tracker.Start()
 
-	if len(p.subtitles) == 0 {
-		p.tracker.MarkAsDone()
-		return nil
-	}
-
 	videoFileBackupPath := fsutil.BackupPath(p.file.FilePath())
 
 	err := os.Rename(p.file.FilePath(), videoFileBackupPath)
