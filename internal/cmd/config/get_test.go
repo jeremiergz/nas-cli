@@ -53,3 +53,22 @@ func Test_Config_Get_Ignores_Environment(t *testing.T) {
 	assert.NoError(t, rootCMD.Execute())
 	assert.Equal(t, "1s\n", output.String())
 }
+
+func Test_Config_Get_Prints_Nothing_When_Empty(t *testing.T) {
+	config.Dir = t.TempDir()
+	viper.Reset()
+	t.Cleanup(viper.Reset)
+
+	for _, key := range []string{config.KeyParakeetModel, config.KeySCPDestMoviesPaths} {
+		t.Run(key, func(t *testing.T) {
+			rootCMD := cmd.New()
+			rootCMD.AddCommand(New())
+			output := new(bytes.Buffer)
+			rootCMD.SetOut(output)
+			rootCMD.SetArgs([]string{"config", "get", key})
+
+			assert.NoError(t, rootCMD.Execute())
+			assert.Empty(t, output.String())
+		})
+	}
+}

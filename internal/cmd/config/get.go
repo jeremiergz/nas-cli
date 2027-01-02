@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 
+	"github.com/samber/lo"
 	"github.com/spf13/cobra"
 
 	"github.com/jeremiergz/nas-cli/internal/config"
@@ -24,7 +25,8 @@ Folder lists are printed with one folder per line. Secrets are printed in full.`
 		ValidArgs: config.OrderedKeys,
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			for _, value := range config.Values(args[0]) {
+			// Nothing is printed for an empty value, as it would look like a second blank line at the end of the output.
+			for _, value := range lo.Compact(config.Values(args[0])) {
 				fmt.Fprintln(cmd.OutOrStdout(), value)
 			}
 
