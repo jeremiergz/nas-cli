@@ -125,6 +125,10 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 			continue
 		}
 
+		if hasShowsToMatch {
+			// Separates the show from the previous one.
+			pterm.Println()
+		}
 		hasShowsToMatch = true
 		pterm.Println(formatShow(remoteShow, remoteShowDetails.Path))
 		shouldMatch, err := p.Confirm("Match this show?", true)
@@ -137,13 +141,15 @@ func processShows(ctx context.Context, kind plexmatch.ShowsKind) error {
 			}
 			ui.PrintSuccess("%s matched", remoteShow.Name)
 		}
-		pterm.Println()
 	}
+	skipped = lo.Compact(skipped)
 
 	if !hasShowsToMatch {
 		ui.PrintSuccess("No show to match")
+	} else if len(skipped) > 0 {
+		pterm.Println()
 	}
-	for _, reason := range lo.Compact(skipped) {
+	for _, reason := range skipped {
 		ui.PrintWarning("%v", reason)
 	}
 
