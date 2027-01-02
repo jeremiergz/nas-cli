@@ -26,8 +26,6 @@ func main() {
 }
 
 func run() int {
-	defer cmdutil.ExitOnPanic()
-
 	// Before anything gets a color.
 	if !ui.IsTerminal(os.Stdout) {
 		pterm.DisableColor()
@@ -78,11 +76,7 @@ func run() int {
 		stop()
 
 		sig := <-interrupts
-		if sig == os.Interrupt {
-			// The terminal shows ^C without a line break, so its line has to be ended first.
-			cmdutil.EndOutput(true)
-		}
-		cmdutil.EndOutput(true)
+		cmdutil.EraseInterrupt()
 
 		code := 1
 		if number, ok := sig.(syscall.Signal); ok {

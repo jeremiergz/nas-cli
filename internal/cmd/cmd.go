@@ -76,12 +76,19 @@ func New() *cobra.Command {
 		return err
 	})
 
+	// Cobra adds a line break to the usage that it prints after an error, but not to the one of the help.
+	cmd.SetUsageTemplate(strings.TrimSuffix(cmd.UsageTemplate(), "\n"))
+	cmd.SetHelpTemplate(cmd.HelpTemplate() + "\n")
+
 	return cmd
 }
 
-// Execute runs the called command, and ends its output.
+// Execute runs the called command, and prints its error.
 func Execute(ctx context.Context, rootCmd *cobra.Command) error {
 	called, err := rootCmd.ExecuteContextC(ctx)
+	if ctx.Err() != nil {
+		cmdutil.EraseInterrupt()
+	}
 
 	toPrint := err
 	if ctx.Err() != nil || errors.Is(err, prompt.ErrInterrupted) {
@@ -91,10 +98,6 @@ func Execute(ctx context.Context, rootCmd *cobra.Command) error {
 	if toPrint != nil && called.SilenceErrors {
 		// There is one line per failed task, aligned after the icon.
 		rootCmd.PrintErrln(rootCmd.ErrPrefix(), strings.ReplaceAll(toPrint.Error(), "\n", "\n   "))
-	}
-
-	if !hasPrintedUsage(called, err) {
-		cmdutil.EndOutput(err != nil)
 	}
 
 	return err
@@ -111,10 +114,4 @@ func restoreErrors(err error) []error {
 		return lo.FlatMap(err.Unwrap(), func(err error, _ int) []error { return restoreErrors(err) })
 	}
 	return nil
-}
-
-// hasPrintedUsage reports whether Cobra printed the usage because of an error, which already ends with a blank line.
-// An unknown command is not marked as called, and only gets a hint.
-func hasPrintedUsage(called *cobra.Command, err error) bool {
-	return err != nil && called.CalledAs() != "" && !called.SilenceUsage
 }

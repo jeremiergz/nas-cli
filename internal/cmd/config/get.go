@@ -25,7 +25,7 @@ Folder lists are printed with one folder per line. Secrets are printed in full.`
 		ValidArgs: config.OrderedKeys,
 		Args:      cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Nothing is printed for an empty value, as it would look like a second blank line at the end of the output.
+			// Nothing is printed for an empty value, as it would look like a blank line.
 			for _, value := range lo.Compact(config.Values(args[0])) {
 				fmt.Fprintln(cmd.OutOrStdout(), value)
 			}

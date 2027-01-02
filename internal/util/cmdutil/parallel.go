@@ -17,7 +17,7 @@ import (
 // Used when neither the command nor --max-concurrent-threads sets a limit.
 const defaultMaxConcurrentGoroutines = 1000
 
-// Group is an [errgroup.Group] whose tasks end the output of the application if they panic.
+// Group is an [errgroup.Group] that can also return the errors of all its tasks.
 type Group struct {
 	group *errgroup.Group
 
@@ -30,7 +30,6 @@ type Group struct {
 // Go works as in [errgroup.Group.Go].
 func (g *Group) Go(task func() error) {
 	g.group.Go(func() error {
-		defer ExitOnPanic()
 		err := task()
 		if err != nil && g.independent {
 			g.mu.Lock()
@@ -100,7 +99,6 @@ func RunWithProgress(
 	rendered := make(chan struct{})
 	go func() {
 		defer close(rendered)
-		defer ExitOnPanic()
 		pw.Render()
 	}()
 

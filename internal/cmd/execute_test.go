@@ -22,43 +22,41 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/util/fsutil"
 )
 
-// The output must end with a single blank line, whether it comes from Cobra or not.
-func Test_HasPrintedUsage_Matches_Cobra(t *testing.T) {
-	tests := map[string]struct {
-		args []string
-		want bool
-	}{
-		"success":              {args: []string{"run"}, want: false},
-		"runtime error":        {args: []string{"run", "fail"}, want: false},
-		"help":                 {args: []string{"--help"}, want: false},
-		"unknown command":      {args: []string{"unknown"}, want: false},
-		"unknown flag":         {args: []string{"run", "--unknown"}, want: true},
-		"unknown flag of root": {args: []string{"--unknown"}, want: true},
-		"too many arguments":   {args: []string{"run", "a", "b"}, want: true},
+// The shell is the one that separates its prompt from the output.
+func Test_Execute_Does_Not_End_Output_With_A_Blank_Line(t *testing.T) {
+	tests := map[string][]string{
+		"success":              {"run"},
+		"runtime error":        {"run", "fail"},
+		"help":                 {"--help"},
+		"help of command":      {"run", "--help"},
+		"unknown command":      {"unknown"},
+		"unknown flag":         {"run", "--unknown"},
+		"unknown flag of root": {"--unknown"},
+		"too many arguments":   {"run", "a", "b"},
 	}
 
-	for name, tt := range tests {
+	for name, args := range tests {
 		t.Run(name, func(t *testing.T) {
 			out := new(strings.Builder)
 			rootCmd := New()
 			rootCmd.AddCommand(&cobra.Command{
 				Use:  "run",
 				Args: cobra.MaximumNArgs(1),
-				RunE: func(_ *cobra.Command, args []string) error {
+				RunE: func(cmd *cobra.Command, args []string) error {
 					if len(args) > 0 {
 						return errors.New("failed")
 					}
+					cmd.Println("done")
 					return nil
 				},
 			})
 			rootCmd.SetOut(out)
 			rootCmd.SetErr(out)
-			rootCmd.SetArgs(tt.args)
+			rootCmd.SetArgs(args)
 
-			called, err := rootCmd.ExecuteContextC(t.Context())
+			_ = Execute(t.Context(), rootCmd)
 
-			assert.Equal(t, tt.want, hasPrintedUsage(called, err))
-			assert.Equal(t, tt.want, strings.HasSuffix(out.String(), "\n\n"))
+			assert.Regexp(t, `[^\n]\n$`, out.String())
 		})
 	}
 }
@@ -87,8 +85,6 @@ func Test_Fails_When_Configuration_Cannot_Be_Loaded(t *testing.T) {
 }
 
 func Test_Execute_Prints_Errors(t *testing.T) {
-	// Execute also ends the output with a blank line.
-	pterm.SetDefaultOutput(io.Discard)
 	tests := map[string]struct {
 		err  error
 		want string
@@ -113,7 +109,6 @@ func Test_Execute_Prints_Errors(t *testing.T) {
 }
 
 func Test_Execute_Only_Prints_Files_Left_Out_Of_Place_When_Interrupted(t *testing.T) {
-	pterm.SetDefaultOutput(io.Discard)
 	dir := t.TempDir()
 	restoreErr := fsutil.Restore(filepath.Join(dir, "a.mkv"), filepath.Join(dir, "_a.mkv.bak"))
 	require.Error(t, restoreErr)

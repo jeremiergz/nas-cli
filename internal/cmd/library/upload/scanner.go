@@ -10,7 +10,6 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/jeremiergz/nas-cli/internal/service/plex"
-	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
 )
 
 // scanTimeout is how long Plex has to accept a scan. Once uploads are done, the command waits for two scans at most: the
@@ -64,7 +63,6 @@ func (s *scanner) uploadDone(ctx context.Context, title string, succeeded bool) 
 	}
 	s.scanning = true
 	s.requests.Go(func() {
-		defer cmdutil.ExitOnPanic()
 		for titles := s.next(); len(titles) > 0; titles = s.next() {
 			s.scan(ctx, titles)
 		}
