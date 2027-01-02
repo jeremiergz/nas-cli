@@ -146,12 +146,14 @@ func Test_FormatLine_Moves_Whole_Details_To_The_Next_Row(t *testing.T) {
 
 func Test_FormatLine_Keeps_Erasing_Previous_Lines(t *testing.T) {
 	erasing := strings.Repeat(text.CursorUp.Sprint()+text.EraseLine.Sprint(), 2)
+	// Removes the ^C that the terminal shows on the line of the cursor.
+	start := "\r" + text.EraseLine.Sprint()
 
 	for _, status := range []string{"45%", ui.IconSuccess.String()} {
 		line := testLine(testName, status, "1s")
-		assert.Equal(t, "\r"+erasing+formatLine(line, 30), formatLine(erasing+line, 30))
+		assert.Equal(t, start+erasing+formatLine(line, 30), formatLine(erasing+line, 30))
 	}
-	assert.Equal(t, "\r"+erasing, formatLine(erasing, 30))
+	assert.Equal(t, start+erasing, formatLine(erasing, 30))
 }
 
 func Test_FormatLine_Fits_Any_Width(t *testing.T) {

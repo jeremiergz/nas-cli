@@ -67,8 +67,8 @@ func formatLine(line string, width int) string {
 	eraseLine := text.EraseLine.Sprint()
 	erasing := ""
 	if before, after, ok := strings.CutLast(line, eraseLine); ok {
-		// Lines are erased from the cursor, which is not at their start when the terminal shows ^C.
-		erasing, line = "\r"+before+eraseLine, after
+		// The line of the cursor is also erased, as the terminal may show ^C there.
+		erasing, line = "\r"+eraseLine+before+eraseLine, after
 	}
 
 	parts := strings.Split(line, partSeparator)
