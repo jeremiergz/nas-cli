@@ -25,6 +25,7 @@ import (
 	"github.com/jeremiergz/nas-cli/internal/media"
 	"github.com/jeremiergz/nas-cli/internal/prompt"
 	svc "github.com/jeremiergz/nas-cli/internal/service"
+	"github.com/jeremiergz/nas-cli/internal/service/plex"
 	"github.com/jeremiergz/nas-cli/internal/service/str"
 	"github.com/jeremiergz/nas-cli/internal/ui"
 	"github.com/jeremiergz/nas-cli/internal/util/cmdutil"
@@ -35,6 +36,7 @@ var (
 	uploadDesc  = "Upload media files to library"
 	delete      bool
 	maxParallel int
+	noScan      bool
 	yes         bool
 
 	remoteDirWithLowestUsage string
@@ -55,7 +57,9 @@ if it already exists. They must be named the way "file format" does. An interrup
 same command again.
 
 Images next to the videos are uploaded too, when they have the same name followed by .poster, .background or, for the
-seasons of a show, .S<number>.`,
+seasons of a show, .S<number>.
+
+Plex is then asked to scan the library: after each movie, or once all the episodes of a show are uploaded.`,
 		Example: `  nas library upload movies ~/Downloads
   nas library upload tvshows --delete`,
 		Args: cobra.MaximumNArgs(1),
@@ -163,6 +167,7 @@ seasons of a show, .S<number>.`,
 
 	cmd.PersistentFlags().BoolVarP(&delete, "delete", "d", false, "remove source files after upload")
 	cmd.PersistentFlags().IntVarP(&maxParallel, "max-parallel", "p", 1, "maximum number of parallel processes. 0 means --max-concurrent-threads")
+	cmd.PersistentFlags().BoolVar(&noScan, "no-scan", false, "do not ask Plex to scan the library")
 	cmd.PersistentFlags().BoolVarP(&yes, "yes", "y", false, "automatic yes to prompts")
 	cmd.AddCommand(newAnimeCmd())
 	cmd.AddCommand(newMovieCmd())
@@ -245,6 +250,7 @@ type upload struct {
 	DisplayName string
 	File        media.MediaFile
 	ImageFiles  []*image.Image
+	Title       string // Movie or show that the file belongs to.
 }
 
 func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.Kind) error {
@@ -302,16 +308,28 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 
 	padder := str.NewPadder(lo.Map(uploads, func(u *upload, _ int) string { return u.DisplayName }))
 
-	var permissionsDepth uint
+	var (
+		libraryKind      plex.LibraryKind
+		permissionsDepth uint
+	)
 	switch kind {
-	case media.KindAnime, media.KindTVShow:
+	case media.KindAnime:
+		libraryKind = plex.LibraryKindAnimes
 		permissionsDepth = 2
 
 	case media.KindMovie:
+		libraryKind = plex.LibraryKindMovies
 		permissionsDepth = 1
+
+	case media.KindTVShow:
+		libraryKind = plex.LibraryKindTVShows
+		permissionsDepth = 2
 	}
 
-	return cmdutil.RunWithProgress(out, len(uploads), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
+	plexService := plex.NewService(viper.GetString(config.KeyPlexAPIURL), viper.GetString(config.KeyPlexAPIToken))
+	scans := newScanner(plexService, libraryKind, uploads)
+
+	err := cmdutil.RunWithProgress(out, len(uploads), maxParallel, func(eg *cmdutil.Group, pw progress.Writer) {
 		for _, upload := range uploads {
 			eg.Go(func() error {
 				paddingLength := padder.PaddingLength(upload.DisplayName, 1)
@@ -326,10 +344,21 @@ func process(ctx context.Context, out io.Writer, uploads []*upload, kind media.K
 					New(kind, upload.File, upload.ImageFiles, upload.Destination, !delete, permissionsDepth).
 					SetOutput(out).
 					SetTracker(tracker)
-				return u.Run(ctx)
+				err := u.Run(ctx)
+				if !noScan {
+					scans.uploadDone(ctx, upload.Title, err == nil)
+				}
+				return err
 			})
 		}
 	})
+
+	// Printing them earlier would break the progress. They are not errors, since the files are uploaded.
+	for _, failure := range scans.wait() {
+		ui.PrintWarning("%v", failure)
+	}
+
+	return err
 }
 
 func printUploads(out io.Writer, uploadsGroupedByDirName map[string][]*upload, kind media.Kind) {

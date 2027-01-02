@@ -40,6 +40,8 @@ func NewService(apiURL, apiToken string) *Service {
 	}
 }
 
+// Get requests the given path and decodes the JSON response into output. A nil output ignores the response, as some
+// endpoints answer with an empty one.
 func (p *Service) Get(ctx context.Context, path string, output any) error {
 	targetURL, err := url.JoinPath(p.apiURL, path)
 	if err != nil {
@@ -67,6 +69,10 @@ func (p *Service) Get(ctx context.Context, path string, output any) error {
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return fmt.Errorf("failed to read HTTP response body: %w", err)
+	}
+
+	if output == nil {
+		return nil
 	}
 
 	err = json.Unmarshal(bodyBytes, output)
@@ -147,4 +153,14 @@ func (p *Service) LibraryID(ctx context.Context, kind LibraryKind) (int, error) 
 	}
 
 	return 0, fmt.Errorf("could not find library kind %s", kind)
+}
+
+// Scan asks Plex to look for new files in a library. It returns as soon as Plex accepts, without waiting for the scan.
+func (p *Service) Scan(ctx context.Context, kind LibraryKind) error {
+	id, err := p.LibraryID(ctx, kind)
+	if err != nil {
+		return err
+	}
+
+	return p.Get(ctx, fmt.Sprintf("/library/sections/%d/refresh", id), nil)
 }

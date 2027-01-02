@@ -30,7 +30,7 @@ CLI application for managing my NAS.
 | `nas subtitle clean`   | Remove sound descriptions, speaker names, lyrics and formatting from `.srt` files |
 | `nas subtitle sync`    | Synchronize `.srt` files with the audio or the subtitles of their video           |
 | `nas subtitle merge`   | Merge `.srt` files into their video, as an MKV file                               |
-| `nas library upload`   | Upload movies, TV shows and animes to the NAS, with their images                  |
+| `nas library upload`   | Upload movies, TV shows and animes to the NAS with their images, then scan Plex   |
 | `nas library list`     | List what is on the NAS, and which images are missing                             |
 | `nas library match`    | Save the IDs that Plex found in `.plexmatch` files                                |
 | `nas library missing`  | List aired episodes that are not in Plex                                          |

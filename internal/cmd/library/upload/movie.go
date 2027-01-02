@@ -108,6 +108,7 @@ func processMovies(ctx context.Context, out io.Writer) error {
 			File:        movie,
 			Destination: filepath.Join(remoteDirWithLowestUsage, movieDirname, movie.Basename()),
 			DisplayName: movie.FullName(),
+			Title:       movie.FullName(),
 		}
 		if len(movie.Images()) > 0 {
 			uploads[i].ImageFiles = movie.Images()

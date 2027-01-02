@@ -116,6 +116,7 @@ func processShows(ctx context.Context, out io.Writer, kind media.Kind) error {
 						episode.Season().Name(),
 						episode.Basename(),
 					),
+					Title: show.Name(),
 				})
 				// We only want to add the show's images to the first episode upload to avoid duplicate
 				// uploads of the same images for each episode.
